@@ -69,3 +69,15 @@ test('mislabeled HTML is exposed as a page; probe redirects do not leak credenti
  assert.equal(prepared.kind,'page');assert.deepEqual(registered.map(p=>p.action),['probe']);
  const unsupported=host(async()=>({status:405,headers:{}}));assert.equal((await unsupported.probe({stream})).body.kind,'media');
 });
+test('32-byte AES key bodies are normalized regardless of plugin or key URL',async()=>{
+ const keyPath='/media/'+id+'/key?url='+encodeURIComponent('https://mirror.example/info/m3u8/key');
+ const raw=host(async()=>({status:200,headers:{},body:Uint8Array.from({length:32},(_,i)=>i+40)}));
+ raw.manage({action:'create',id,pluginId:'some.other-id',stream});
+ assert.deepEqual(Array.from((await raw.serve({url:keyPath,method:'GET',headers:{}})).body),Array.from({length:16},(_,i)=>i+40));
+ const hex=host(async()=>({status:200,headers:{},body:new TextEncoder().encode('00112233445566778899aabbccddeeff')}));
+ hex.manage({action:'create',id,stream});
+ assert.deepEqual(Array.from((await hex.serve({url:keyPath,method:'GET',headers:{}})).body),[0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255]);
+ const bad=host(async()=>({status:200,headers:{},body:Uint8Array.of(1,2,3)}));
+ bad.manage({action:'create',id,stream});
+ assert.equal((await bad.serve({url:keyPath,method:'GET',headers:{}})).status,502);
+});
