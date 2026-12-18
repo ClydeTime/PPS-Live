@@ -4,7 +4,7 @@ icon: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/src/icon.png"
 author: "MartinsKing（@ClydeTime）"
 homepage: "https://github.com/ClydeTime/PPS-Live"
 category: MK
-version: "0.8.1"
+version: "0.8.2"
 openUrl: "https://pps.com"
 rules:
   - DOMAIN,pps.com,DIRECT
@@ -22,5 +22,5 @@ http:
       timeout: 25
 script-providers:
   pps-live:
-    url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=7e3f8b82951a"
+    url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=b5213096bdfe"
     interval: 86400

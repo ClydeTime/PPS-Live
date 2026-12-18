@@ -1,6 +1,8 @@
 # 验证记录
 
-## 0.7.1 – 0.8.1 真机反馈修复（2026-12-18）
+## 0.7.1 – 0.8.2 真机反馈修复（2026-12-18）
+
+- 0.8.2：真机 v0.8.1 连清单请求都没有，MEDIA_ATTACHED 未触发。根因是页面 CSP 的 media-src 未包含 blob:，hls.js 的 MSE blob 地址被浏览器拦截。补上 blob:。53 项测试通过，待真机确认。
 
 - 0.8.1：真机 v0.8.0 记录显示清单已加载但无任何分片/密钥请求，hls.js 在 iOS ManagedMediaSource 上未启动加载。改为先 attachMedia、MEDIA_ATTACHED 后再 loadSource，禁用 transmux worker 与远程播放（MMS 要求），致命错误提示带上 hls.js 错误细节。53 项测试通过，待真机确认。
 
