@@ -2,8 +2,8 @@
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 export async function proxyHarness(){
-  const script=await readFile(new URL('../dist/hghub.min.js',import.meta.url),'utf8');
-  const source=await readFile(new URL('../dist/hghub.js',import.meta.url),'utf8');
+  const script=await readFile(new URL('../dist/pps.min.js',import.meta.url),'utf8');
+  const source=await readFile(new URL('../dist/pps.js',import.meta.url),'utf8');
   const config=JSON.parse(source.match(/const HG_CONFIG=(.+);/)[1]),store=new Map();
   const send=async(options,done)=>{try{
     const r=await fetch(options.url,{method:options.method||'GET',headers:options.headers,body:options.body,redirect:'manual',signal:AbortSignal.timeout(options.timeout*1000)});

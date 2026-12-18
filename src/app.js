@@ -836,7 +836,7 @@ run(async()=>{
   $('#connection-label').textContent=status.app;
   $('#connection').classList.add('ready');
   $('#connection').title='构建 '+BUILD;
-  $('#footer-credit').textContent='PPS v'+status.version+' @ '+new Date().getFullYear()+' '+status.app;
+  $('#footer-credit').textContent='PPS @ '+new Date().getFullYear()+' '+status.app;
   sourceOptions();
   const usable=installed.filter(canBrowse);
   const untouched=sequence===0;

@@ -5,14 +5,14 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 const root=new URL('../dist/',import.meta.url),store=new Map(),port=Number(process.env.PORT||8787);
-const script=await readFile(new URL('hghub.min.js',root),'utf8');
+const script=await readFile(new URL('pps.min.js',root),'utf8');
 const {host}=JSON.parse(await readFile(new URL('build-info.json',root),'utf8'));
 const server=http.createServer(async(req,res)=>{
   if(req.url.startsWith('/download/')){
     const name=req.url.slice('/download/'.length);
-    if(!['hghub.js','hghub.min.js','HGhub.sgmodule','HGhub.plugin','demo.js','demo.min.js'].includes(name)){res.writeHead(404);return res.end();}
+    if(!['pps.js','pps.min.js','PPS.sgmodule','PPS.plugin','demo.js','demo.min.js'].includes(name)){res.writeHead(404);return res.end();}
     let body=await readFile(new URL(name,root),'utf8');
-    if(!name.endsWith('.js'))body=body.replace(/script-path=[^\s,]+/,()=>`script-path=http://${req.headers.host}/download/hghub.min.js`);
+    if(!name.endsWith('.js'))body=body.replace(/script-path=[^\s,]+/,()=>`script-path=http://${req.headers.host}/download/pps.min.js`);
     res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end(body);
   }
   const chunks=[];for await(const c of req)chunks.push(c);
@@ -26,4 +26,4 @@ const server=http.createServer(async(req,res)=>{
     catch(e){if(!res.headersSent)res.writeHead(502);res.end(e.name==='AbortError'?'':e.message);}
   }}, {timeout:3000});
 });
-server.listen(port,'0.0.0.0',()=>console.log(`Preview http://localhost:${port}\nLAN installation http://<PC-LAN-IP>:${port}/download/HGhub.sgmodule or HGhub.plugin\nServer is only needed for preview and initial script download.`));
+server.listen(port,'0.0.0.0',()=>console.log(`Preview http://localhost:${port}\nLAN installation http://<PC-LAN-IP>:${port}/download/PPS.sgmodule or PPS.plugin\nServer is only needed for preview and initial script download.`));

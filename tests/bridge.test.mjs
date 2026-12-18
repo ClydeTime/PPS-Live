@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const source=await readFile(new URL('../dist/hghub.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../dist/pps.js',import.meta.url),'utf8');
 const config=JSON.parse(source.match(/const HG_CONFIG=(.+);/)[1]);
 function request(path,{body,headers={},loon=false,upstream,binaryBody=false}={}){
   let calls=0;
@@ -37,9 +37,9 @@ test('binary-body-mode request bytes are decoded as UTF-8 JSON',async()=>{
 });
 
 for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowrocket','Stash','Quantumult X','Egern']){
-  const file=variant==='min'?'hghub.min.js':'hghub.js';
+  const file=variant==='min'?'pps.min.js':'pps.js';
   test(`${app} (${variant}) serves the page, allows public domains and bridges POST requests`,async()=>{
-    const script=file==='hghub.js'?source:await readFile(new URL('../dist/'+file,import.meta.url),'utf8');
+    const script=file==='pps.js'?source:await readFile(new URL('../dist/'+file,import.meta.url),'utf8');
     const qx=app==='Quantumult X',store=new Map(),calls=[];
     const mediaText='#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="https://www.ppnix.com/info/m3u8/key"\n'+('#EXTINF:6,\nhttps://cdn.example.com/'+ 's'.repeat(90)+'.ts\n').repeat(3000)+'#EXT-X-ENDLIST';
     const mediaResponse=url=>({status:200,headers:{'Content-Type':url.endsWith('/key')?'application/octet-stream':'application/vnd.apple.mpegurl'},body:url.endsWith('/key')?Uint8Array.from({length:32},(_,i)=>i):url.endsWith('.ts')?Uint8Array.of(0,255,128):mediaText});
@@ -72,7 +72,7 @@ for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowr
     assert.deepEqual(Buffer.from(qx?icon.bodyBytes:icon.body),await readFile(new URL('../src/icon.png',import.meta.url)));
     assert.equal(status(await run('/',undefined,'other.example.com')),404);
     assert.equal(status(await run('/',undefined,config.host,'http')),404);
-    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.8.10',build:config.build});
+    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.8.11',build:config.build});
     const playbackId='a'.repeat(32),key=Array.from({length:16},(_,i)=>i);
     assert.equal(status(await run('/api/playback',{action:'create',id:playbackId,pluginId:'local.ppnix',stream:{url:'https://www.ppnix.com/list.m3u8',format:'hls',headers:{Referer:'https://source.example.com/'}}})),200);
     const manifest=(await run('/media/'+playbackId+'/root')).body;

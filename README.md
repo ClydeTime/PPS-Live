@@ -10,12 +10,12 @@
 
 | 代理软件 | 配置链接 | 安装位置 |
 | --- | --- | --- |
-| Surge | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.sgmodule) | 模块 → 从 URL 添加 |
-| Loon | [插件](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.plugin) | 插件 → 从 URL 添加 |
-| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.snippet) | 重写 → 添加远程资源 |
-| Stash | [覆写](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.stoverride) | 覆写 → 通过 URL 导入，应用到当前配置 |
-| Egern | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.egern.yaml) | 工具 → 模块 → 添加 |
-| Shadowrocket | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.shadowrocket.sgmodule) | 当前配置 → 模块 → 从 URL 添加 |
+| Surge | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.sgmodule) | 模块 → 从 URL 添加 |
+| Loon | [插件](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.plugin) | 插件 → 从 URL 添加 |
+| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.snippet) | 重写 → 添加远程资源 |
+| Stash | [覆写](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.stoverride) | 覆写 → 通过 URL 导入，应用到当前配置 |
+| Egern | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.egern.yaml) | 工具 → 模块 → 添加 |
+| Shadowrocket | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.shadowrocket.sgmodule) | 当前配置 → 模块 → 从 URL 添加 |
 
 1. 开启所用代理软件的脚本或重写功能，以及 HTTPS 解密（MITM）。安装该软件生成的 CA 证书，并在 iOS「设置 → 通用 → 关于本机 → 证书信任设置」中信任。
 2. Quantumult X 用户还需在 `[filter_local]` 的兜底规则前添加 `host, pps.com, direct`，并保留入口域名的 Fake IP 处理。
