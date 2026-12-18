@@ -4,7 +4,12 @@ async function handleHG(req, {app, store, send}) {
   // that mode is what lets binary responses (media keys, segments, icon)
   // reach the browser unmangled, so accept both shapes here.
   if (req.body != null && typeof req.body !== 'string') req = {...req, body: decodeUTF8(byteView(req.body))};
-  const headers = Object.fromEntries(Object.entries(req.headers || {}).map(([k,v]) => [k.toLowerCase(),v]));
+  // binary-body-mode may deliver headers as [{field,value}] instead of an object.
+  const rawHeaders = Array.isArray(req.headers)
+    ? Object.fromEntries(req.headers.map(h => [h.field,h.value]))
+    : (req.headers || {});
+  const headers = Object.fromEntries(Object.entries(rawHeaders).map(([k,v]) => [k.toLowerCase(),v]));
+  req = {...req, headers};
   function reply(status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
     return {status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
