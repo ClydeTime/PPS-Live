@@ -250,3 +250,7 @@ dialog[open]{animation:sheet-in .22s ease-out}
 .media-list .swipe-wrap>.media-card{flex:1;touch-action:pan-y}
 .clear-all{margin-left:auto;color:var(--muted);font-size:13px;padding:4px 2px}
 .clear-all.armed{color:#e0655a;font-weight:600}
+.swipe-wrap>.history-row,.media-list .swipe-wrap>.media-card{transition:none;will-change:transform}
+.swipe-wrap>.history-row:active{transform:none}
+.swipe-wrap{background:#c0392b}
+.swipe-delete{border:0}
