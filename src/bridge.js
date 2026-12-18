@@ -1,5 +1,9 @@
 /* PPS Live: shared request handler. Generated assets are prepended. */
 async function handleHG(req, {app, store, send}) {
+  // With binary-body-mode the proxy hands the request body over as bytes;
+  // that mode is what lets binary responses (media keys, segments, icon)
+  // reach the browser unmangled, so accept both shapes here.
+  if (req.body != null && typeof req.body !== 'string') req = {...req, body: decodeUTF8(byteView(req.body))};
   const headers = Object.fromEntries(Object.entries(req.headers || {}).map(([k,v]) => [k.toLowerCase(),v]));
   function reply(status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
     return {status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff',
@@ -103,6 +107,22 @@ function decodeAsset(text){
   return bytes;
 }
 
+function decodeUTF8(bytes){
+  let result='';
+  for(let i=0;i<bytes.length;){
+    const b=bytes[i];
+    if(b<128){result+=String.fromCharCode(b);i++;continue;}
+    const extra=b>=240?3:b>=224?2:b>=192?1:0;
+    if(!extra||i+extra>=bytes.length){result+='�';i++;continue;}
+    let code=b&(extra===3?7:extra===2?15:31),valid=true;
+    for(let j=1;j<=extra;j++){const c=bytes[i+j];if((c&192)!==128){valid=false;break;}code=(code<<6)|(c&63);}
+    if(!valid){result+='�';i++;continue;}
+    i+=extra+1;
+    if(code>65535){code-=65536;result+=String.fromCharCode(55296+(code>>10),56320+(code&1023));}
+    else result+=String.fromCharCode(code);
+  }
+  return result;
+}
 function byteView(value){
   if(value==null)return new Uint8Array(0);
   if(ArrayBuffer.isView(value))return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);

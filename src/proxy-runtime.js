@@ -26,6 +26,7 @@ function runHG(app) {
       if(typeof response.body!=='string'){response.bodyBytes=response.body.buffer.slice(response.body.byteOffset,response.body.byteOffset+response.body.byteLength);delete response.body;}
       return $done({...response,status:`HTTP/1.1 ${response.status} ${reason}`});
     }
+    if(response.body instanceof Uint8Array)response.body=new Uint8Array(response.body);
     return $done({response});
   });
 }
