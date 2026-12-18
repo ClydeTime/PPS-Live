@@ -88,13 +88,13 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
     if(client.range&&type==='segment')headers.range=client.range;
     if(client['if-range']&&type==='segment')headers['if-range']=client['if-range'];
     try{
-      // Native URL rewriting streams progressive MP4 and preserves Range,
-      // HEAD, 206 and 416 without buffering an entire film in JavaScript.
-      // HLS segments are buffered instead: some sources redirect through
-      // flaky gateways (PPnix IPFS) that close mid-segment, and Safari's
-      // native HLS gives up instead of retrying, so the bridge retries
-      // here where each attempt can land on a different gateway.
-      if(nativeForward&&type==='segment'&&record.format==='progressive'&&!headers.cookie&&!headers.authorization){
+      // Native URL rewriting streams segments/MP4 and preserves Range,
+      // HEAD, 206 and 416 without buffering media in JavaScript. Buffering
+      // HLS segments through the script was tried for flaky gateways, but
+      // Surge on iOS caps script-returned bodies around 1 MB and PPnix
+      // segments reach 5.7 MB, so Safari received truncated data. Only
+      // echo-only hosts (Quantumult X) buffer, with retries.
+      if(nativeForward&&type==='segment'&&!headers.cookie&&!headers.authorization){
         return {forward:{url,headers:{...headers,Host:/^https?:\/\/([^/]+)/.exec(url)[1]}}};
       }
       // Echo-only hosts cannot change the destination URL. Bound progressive
