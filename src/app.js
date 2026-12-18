@@ -468,14 +468,22 @@ async function detail(id,source=active,resume=null){
             class ChunkLoader extends Hls.DefaultConfig.loader{
               load(context,config,callbacks){
                 if(context.type!=='fragment')return super.load(context,config,callbacks);
-                const start=context.rangeStart||0,end=context.rangeEnd||0,chunk=458752,parts=[];
-                let offset=start,total=end>start?end:0,aborted=false;
+                const start=context.rangeStart||0,end=context.rangeEnd||0,chunk=458752;
+                // IPFS segments: fetch directly from a CORS-enabled public
+                // gateway (Range supported); the proxy script's own HTTP
+                // client stalls on PPnix's gateway redirect chain. Fall
+                // back to the bridge chunk path if the gateway fails.
+                const cid=/\/ipfs\/([a-z0-9]+)/i.exec(decodeURIComponent(context.url));
+                const sources=cid?['https://gateway.pinata.cloud/ipfs/'+cid[1],context.url]:[context.url];
+                let aborted=false;
                 this.abort=()=>{aborted=true;};
                 const stats={trequest:performance.now(),tfirst:0,tload:0,loaded:0,total:0};
-                const step=async()=>{
+                const step=async(url)=>{
+                  const parts=[];let offset=start,total=end>start?end:0;
+                  stats.loaded=0;stats.tfirst=0;
                   while(!aborted){
                     const want=total?Math.min(chunk,total-offset):chunk;
-                    const res=await fetch(context.url,{headers:{Range:'bytes='+offset+'-'+(offset+want-1)}});
+                    const res=await fetch(url,{headers:{Range:'bytes='+offset+'-'+(offset+want-1)}});
                     if(!res.ok&&res.status!==206)throw Error('HTTP '+res.status);
                     const buf=new Uint8Array(await res.arrayBuffer());
                     if(!stats.tfirst)stats.tfirst=performance.now();
@@ -491,7 +499,8 @@ async function detail(id,source=active,resume=null){
                   stats.tload=performance.now();stats.total=stats.loaded;
                   callbacks.onSuccess({url:context.url,data},stats,context,null);
                 };
-                step().catch(error=>{if(!aborted)callbacks.onError({code:0,text:String(error&&error.message||error)},context,null,stats);});
+                (async()=>{let last;for(const url of sources){try{await step(url);return;}catch(error){last=error;if(aborted)return;}}throw last;})()
+                  .catch(error=>{if(!aborted)callbacks.onError({code:0,text:String(error&&error.message||error)},context,null,stats);});
               }
             }
             hls=new Hls({enableWorker:false,fLoader:ChunkLoader,maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
