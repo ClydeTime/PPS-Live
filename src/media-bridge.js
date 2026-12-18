@@ -88,51 +88,26 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
     if(client.range&&type==='segment')headers.range=client.range;
     if(client['if-range']&&type==='segment')headers['if-range']=client['if-range'];
     try{
-      // Native URL rewriting streams segments/MP4 and preserves Range,
-      // HEAD, 206 and 416 without buffering media in JavaScript. Buffering
-      // HLS segments through the script was tried for flaky gateways, but
-      // Surge on iOS caps script-returned bodies around 1 MB and PPnix
-      // segments reach 5.7 MB, so Safari received truncated data. Only
-      // echo-only hosts (Quantumult X) buffer, with retries.
-      // Ranged segment requests are buffered below instead: the page's
-      // hls.js loader fetches segments in sub-1 MB range chunks through
-      // the script, because a forwarded XHR would follow cross-origin
-      // redirects to gateways without CORS headers and fail.
-      if(nativeForward&&type==='segment'&&!client.range&&!headers.cookie&&!headers.authorization){
-        // Segments stay same-origin through native forwarding: the page
-        // plays HLS via hls.js/MSE, whose XHR would be CORS-blocked by a
-        // cross-origin redirect to a gateway, and hls.js retries flaky
-        // gateways itself (each retry re-enters here and may land on a
-        // different gateway). Segment bodies never pass through the
-        // script, so the ~1 MB script-body cap does not apply.
+      // Native URL rewriting streams ordinary segments/MP4 and preserves Range,
+      // HEAD, 206 and 416 without buffering an entire film in JavaScript.
+      if(nativeForward&&type==='segment'&&!headers.cookie&&!headers.authorization){
         return {forward:{url,headers:{...headers,Host:/^https?:\/\/([^/]+)/.exec(url)[1]}}};
       }
       // Echo-only hosts cannot change the destination URL. Bound progressive
       // ranges so the script never intentionally fetches a complete movie.
       const partial=type==='segment'&&record.format==='progressive'&&req.method!=='HEAD';
       if(partial)headers.range=boundedRange(client.range);
-      let response;const deadline=Date.now()+(type==='segment'?22000:18000);
-      const attempts=type==='segment'?3:2;
-      for(let attempt=0;;attempt++){
-        let attemptURL=url;const attemptHeaders={...headers};
-        try{
-          for(let hop=0;hop<6;hop++){
-            const remaining=deadline-Date.now();if(remaining<1000)throw Error('媒体请求超时');let timer;
-            try{response=await Promise.race([send({url:attemptURL,method:type==='segment'?req.method.toLowerCase():'get',headers:attemptHeaders,binary:type!=='playlist',timeoutMs:Math.min(12000,remaining)}),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('媒体请求超时')),remaining))]);}finally{clearTimeout(timer);}
-            response.headers=lower(response.headers);
-            if(response.url&&response.url!==attemptURL)throw Error('代理自动跟随了媒体重定向，请更新脚本配置');
-            if([301,302,303,307,308].includes(Number(response.status))&&response.headers.location){
-              const target=checkURL(resolveURI(response.headers.location,attemptURL));
-              if(origin(target)!==origin(attemptURL)){delete attemptHeaders.cookie;delete attemptHeaders.authorization;}
-              attemptURL=target;if(hop===5)throw Error('媒体重定向超过 5 次');continue;
-            }break;
-          }
-          const status=Number(response.status);
-          if(status>=500&&attempt<attempts-1)continue;
-          url=attemptURL;break;
-        }catch(e){
-          if(attempt>=attempts-1||Date.now()>deadline-1000)throw e;
-        }
+      let response;const deadline=Date.now()+18000;
+      for(let hop=0;hop<6;hop++){
+        const remaining=deadline-Date.now();if(remaining<1000)throw Error('媒体请求超时');let timer;
+        try{response=await Promise.race([send({url,method:type==='segment'?req.method.toLowerCase():'get',headers,binary:type!=='playlist',timeoutMs:Math.min(15000,remaining)}),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('媒体请求超时')),remaining))]);}finally{clearTimeout(timer);}
+        response.headers=lower(response.headers);
+        if(response.url&&response.url!==url)throw Error('代理自动跟随了媒体重定向，请更新脚本配置');
+        if([301,302,303,307,308].includes(Number(response.status))&&response.headers.location){
+          const target=checkURL(resolveURI(response.headers.location,url));
+          if(origin(target)!==origin(url)){delete headers.cookie;delete headers.authorization;}
+          url=target;if(hop===5)throw Error('媒体重定向超过 5 次');continue;
+        }break;
       }
       const status=Number(response.status);
       if(status===416)return {status,headers:{'Content-Range':response.headers['content-range']||'bytes */*'},body:''};
@@ -146,30 +121,9 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
       let bytes=byteView(response.body);
       if(bytes.length>8388608)throw Error('单个缓冲媒体资源超过 8 MiB');
       if(partial&&bytes.length>2097152)throw Error('上游忽略了媒体分段大小限制');
-      if(type==='key'){
-        // AES-128 keys are 16 bytes. PPnix returns a 32-character hex-looking
-        // text whose first 16 characters (ASCII bytes) are the key — verified
-        // by decrypting a segment: hex-decoding the text yields garbage.
-        // A 32-byte body can never be a valid AES-128 key as-is, so truncate
-        // it instead of depending on the plugin id or exact key URL.
-        if(bytes.length===32)bytes=bytes.slice(0,16);
-        if(bytes.length!==16)throw Error('媒体密钥长度异常：'+bytes.length+' 字节');
-      }
-      // Some gateways ignore Range and return the whole segment (PPnix
-      // IPFS: 2.9 MB for a 448 KB chunk request). Slice the requested
-      // range here so the script response stays under the ~1 MB cap.
-      let outStatus=status,contentRange=response.headers['content-range'];
-      const rangeMatch=type==='segment'&&status===200&&/^bytes=(\d+)-(\d*)$/.exec(client.range||'');
-      if(rangeMatch){
-        const start=Number(rangeMatch[1]),end=rangeMatch[2]?Math.min(Number(rangeMatch[2]),bytes.length-1):bytes.length-1;
-        if(start>=bytes.length)return {status:416,headers:{'Content-Range':'bytes */'+bytes.length},body:''};
-        contentRange='bytes '+start+'-'+end+'/'+bytes.length;
-        bytes=bytes.slice(start,end+1);outStatus=206;
-      }
-      const upstreamType=response.headers['content-type']||'application/octet-stream';
-      const out=reply(outStatus,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType);
-      if(contentRange)out.headers['content-range']=contentRange;
-      if(response.headers['accept-ranges'])out.headers['accept-ranges']=response.headers['accept-ranges'];
+      if(type==='key'&&record.pluginId==='local.ppnix'&&url==='https://www.ppnix.com/info/m3u8/key'&&bytes.length===32)bytes=bytes.slice(0,16);
+      const out=reply(status,'',response.headers['content-type']||'application/octet-stream');
+      for(const k of ['content-range','accept-ranges'])if(response.headers[k])out.headers[k]=response.headers[k];
       if(req.method==='HEAD'&&/^\d+$/.test(response.headers['content-length']||''))out.headers['content-length']=response.headers['content-length'];
       out.body=req.method==='HEAD'?'':bytes;return out;
     }catch(e){

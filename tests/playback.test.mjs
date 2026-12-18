@@ -4,7 +4,7 @@ import {preparePlayback,streamIssue,matchingResolvers,resolverHeaders,externalUR
 import {boundedRange,createMediaBridge,rewritePlaylist} from '../src/media-bridge.js';
 const checkURL=u=>{if(!/^https:\/\/[a-z.-]+\//.test(u))throw Error('bad URL');return u;};
 const reply=(status,body,type)=>({status,body,headers:{'Content-Type':type}});
-function host(send,options={}){const values=new Map();return createMediaBridge({store:{read:k=>values.get(k),write:(v,k)=>{values.set(k,v);return true;}},send,reply,checkURL,byteView:b=>new Uint8Array(b),nativeForward:true,...options});}
+function host(send,options={}){const values=new Map();return createMediaBridge({store:{read:k=>values.get(k),write:(v,k)=>{values.set(k,v);return true;}},send,reply,checkURL,byteView:b=>new Uint8Array(b),...options});}
 const id='c'.repeat(32),stream={url:'https://source.example/list.m3u8',format:'hls'};
 test('small registration replaces full-manifest POST; special headers are supported',async()=>{
  let payload;const result=await preparePlayback({...stream,headers:{referer:'https://override.example/'}},{meta:{id:'fixture',defaultHeaders:{Referer:'https://source.example/'}}},async p=>{payload=p;return {id:p.id,url:'/media/'+p.id+'/root'};});
@@ -20,15 +20,14 @@ test('HLS rewrites nested playlists, audio, key, map, part and query relative to
  assert.throws(()=>rewritePlaylist('<html>blocked</html>','https://source.example/',id,checkURL),/不是 HLS/);
 });
 test('redirects strip credentials permanently; child credentials do not leak to CDN',async()=>{
- const calls=[];const bridge=host(async r=>{calls.push(r);if(calls.length===1)return{status:302,headers:{Location:'https://cdn.example/new/list.m3u8'}};if(r.url.endsWith('.ts'))return{status:206,headers:{'Content-Range':'bytes 100-300/1000'},body:new Uint8Array(201)};return{status:200,headers:{},body:'#EXTM3U\n#EXTINF:1,\npart.ts\n'};});
+ const calls=[];const bridge=host(async r=>{calls.push(r);return calls.length===1?{status:302,headers:{Location:'https://cdn.example/new/list.m3u8'}}:{status:200,headers:{},body:'#EXTM3U\n#EXTINF:1,\npart.ts\n'};});
  bridge.manage({action:'create',id,stream:{...stream,headers:{Cookie:'session',Authorization:'secret',Referer:'https://source.example/'}}});
  const response=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
  assert.equal(response.status,200);assert.equal(calls[1].headers.cookie,undefined);assert.equal(calls[1].headers.authorization,undefined);
  const path=response.body.split('\n').find(s=>s.startsWith('/media/'));
  const media=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{Range:'bytes=100-300','If-Range':'etag','X-HG-Token':'secret',Cookie:'browser','User-Agent':'Browser fixture'}});
- assert.equal(media.status,206);assert.equal(media.headers['content-range'],'bytes 100-300/1000');const sent=calls.at(-1).headers;
- assert.equal(sent.range,'bytes=100-300');assert.equal(sent['if-range'],'etag');assert.equal(sent.cookie,undefined);assert.equal(sent['x-hg-token'],undefined);assert.equal(sent.referer,'https://source.example/');
- assert.equal(sent['user-agent'],'Browser fixture');
+ assert.equal(media.forward.headers.range,'bytes=100-300');assert.equal(media.forward.headers['if-range'],'etag');assert.equal(media.forward.headers.cookie,undefined);assert.equal(media.forward.headers['x-hg-token'],undefined);assert.equal(media.forward.headers.referer,'https://source.example/');
+ assert.equal(media.forward.headers['user-agent'],'Browser fixture');
 });
 test('source failures are visible as per-session diagnostics and sessions can be released',async()=>{
  const bridge=host(async()=>({status:403,headers:{},body:'Forbidden'}));bridge.manage({action:'create',id,stream});
@@ -69,38 +68,4 @@ test('mislabeled HTML is exposed as a page; probe redirects do not leak credenti
  const registered=[];const prepared=await preparePlayback({url:'https://source.example/watch',format:'progressive'},{meta:{id:'fixture'}},async p=>{registered.push(p);return response.body;});
  assert.equal(prepared.kind,'page');assert.deepEqual(registered.map(p=>p.action),['probe']);
  const unsupported=host(async()=>({status:405,headers:{}}));assert.equal((await unsupported.probe({stream})).body.kind,'media');
-});
-test('32-byte AES key bodies are normalized regardless of plugin or key URL',async()=>{
- const keyPath='/media/'+id+'/key?url='+encodeURIComponent('https://mirror.example/info/m3u8/key');
- const raw=host(async()=>({status:200,headers:{},body:Uint8Array.from({length:32},(_,i)=>i+40)}));
- raw.manage({action:'create',id,pluginId:'some.other-id',stream});
- assert.deepEqual(Array.from((await raw.serve({url:keyPath,method:'GET',headers:{}})).body),Array.from({length:16},(_,i)=>i+40));
- const hex=host(async()=>({status:200,headers:{},body:new TextEncoder().encode('00112233445566778899aabbccddeeff')}));
- hex.manage({action:'create',id,stream});
- assert.deepEqual(Array.from((await hex.serve({url:keyPath,method:'GET',headers:{}})).body),Array.from(new TextEncoder().encode('0011223344556677')));
- const bad=host(async()=>({status:200,headers:{},body:Uint8Array.of(1,2,3)}));
- bad.manage({action:'create',id,stream});
- assert.equal((await bad.serve({url:keyPath,method:'GET',headers:{}})).status,502);
-});
-test('echo-host HLS segment fetch retries through flaky gateways',async()=>{
- let tries=0;const bridge=host(async r=>{
-   if(r.url.endsWith('.ts')){tries++;if(tries<3)throw Error('Client-side stream closed');return {status:200,headers:{'Content-Type':'application/octet-stream'},body:Uint8Array.of(0x47,9)};}
-   return {status:200,headers:{},body:'#EXTM3U\nhttps://cdn.example/part.ts\n'};
- },{nativeForward:false});
- bridge.manage({action:'create',id,stream});
- const manifest=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
- const path=manifest.body.split('\n')[1],part=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{}});
- assert.equal(tries,3);assert.equal(part.status,200);assert.equal(part.headers['Content-Type'],'video/mp2t');
- assert.deepEqual(Array.from(part.body),[0x47,9]);
-});
-test('ranged segment slices a full-body upstream response',async()=>{
- const bridge=host(async r=>r.url.endsWith('.ts')
-   ?{status:200,headers:{},body:Uint8Array.from({length:1000},(_,i)=>i%256)}
-   :{status:200,headers:{},body:'#EXTM3U\nhttps://cdn.example/part.ts\n'});
- bridge.manage({action:'create',id,stream});
- const manifest=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
- const path=manifest.body.split('\n')[1];
- const part=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{Range:'bytes=100-299'}});
- assert.equal(part.status,206);assert.equal(part.headers['content-range'],'bytes 100-299/1000');
- assert.equal(part.body.length,200);assert.equal(part.body[0],100);
 });

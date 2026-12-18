@@ -22,11 +22,10 @@ function runHG(app) {
   return handleHG($request,{app,store,send}).then(response=>{
     if(response.forward)return $done(response.forward);
     if (qx) {
-      const reason={200:'OK',206:'Partial Content',304:'Not Modified',416:'Range Not Satisfiable',502:'Bad Gateway',400:'Bad Request',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',413:'Content Too Large'}[response.status];
+      const reason={200:'OK',206:'Partial Content',416:'Range Not Satisfiable',502:'Bad Gateway',400:'Bad Request',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',413:'Content Too Large'}[response.status];
       if(typeof response.body!=='string'){response.bodyBytes=response.body.buffer.slice(response.body.byteOffset,response.body.byteOffset+response.body.byteLength);delete response.body;}
       return $done({...response,status:`HTTP/1.1 ${response.status} ${reason}`});
     }
-    if(response.body instanceof Uint8Array)response.body=new Uint8Array(response.body);
     return $done({response});
   });
 }
