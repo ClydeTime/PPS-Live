@@ -1,6 +1,8 @@
 # 验证记录
 
-## 0.7.1 – 0.7.3 真机反馈修复（2026-12-18）
+## 0.7.1 – 0.7.4 真机反馈修复（2026-12-18）
+
+- 0.7.4：用户提供的 Surge 请求记录显示 PPnix 分片经 ipfs.ppnix.com 多级重定向到随机 IPFS 网关（*.ppnix.com、ipfs-internal.xnftdata.com 等），网关中途关闭连接（Client-side stream closed），Safari 原生 HLS 不重试而直接解码失败；官方站播放器带分片重试。现 HLS 分片改由桥接缓冲抓取并最多重试 3 次（每次可落到不同网关），密钥/清单重试 2 次，HLS 分片 Content-Type 规范为 video/mp2t；progressive MP4 仍原生转发保 Range。自动化测试 53 项通过，待真机确认。
 
 - 0.7.3：0.7.2 后 PPnix 不再报解码失败，但黑屏、杂音、进度不动，说明密钥或分片字节在代理脚本返回浏览器时被改写。Surge 手册明确 `binary-body-mode` 才是脚本返回 `Uint8Array` 二进制体的前提，模块此前未开启。现 Surge/Loon/Shadowrocket 模块开启 binary-body-mode，桥接同时接受字节形态的请求体（UTF-8 解码 JSON），二进制响应复制为精确长度的新数组。自动化测试 52 项通过，待真机确认。
 

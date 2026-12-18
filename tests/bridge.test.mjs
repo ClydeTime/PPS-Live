@@ -72,7 +72,7 @@ for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowr
     assert.deepEqual(Buffer.from(qx?icon.bodyBytes:icon.body),await readFile(new URL('../src/icon.png',import.meta.url)));
     assert.equal(status(await run('/',undefined,'other.example.com')),404);
     assert.equal(status(await run('/',undefined,config.host,'http')),404);
-    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.7.3',build:config.build});
+    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.7.4',build:config.build});
     const playbackId='a'.repeat(32),key=Array.from({length:16},(_,i)=>i);
     assert.equal(status(await run('/api/playback',{action:'create',id:playbackId,pluginId:'local.ppnix',stream:{url:'https://www.ppnix.com/list.m3u8',format:'hls',headers:{Referer:'https://source.example.com/'}}})),200);
     const manifest=(await run('/media/'+playbackId+'/root')).body;
@@ -82,8 +82,8 @@ for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowr
     assert.deepEqual(Array.from(new Uint8Array(qx?keyResponse.bodyBytes:keyResponse.body)),key);
     const segment=manifest.split('\n').find(l=>l.startsWith('/media/'));
     const forwarded=await run(segment);
-    if(qx){assert.equal(status(forwarded),200);assert.deepEqual(Array.from(new Uint8Array(forwarded.bodyBytes)),[0,255,128]);}
-    else{assert.match(forwarded.url,/^https:\/\/cdn.example.com/);assert.equal(forwarded.headers.referer,'https://source.example.com/');assert.equal(forwarded.headers.Host,'cdn.example.com');assert.equal(forwarded.headers['x-hg-token'],undefined);}
+    assert.equal(status(forwarded),200);
+    assert.deepEqual(Array.from(new Uint8Array(qx?forwarded.bodyBytes:forwarded.body)),[0,255,128]);
     assert.equal(status(await run('/api/playback',{action:'release',id:playbackId})),200);
     assert.equal(status(await run('/media/'+playbackId+'/root')),404);
     const saved={url:'https://api.example.com/manifest.json',name:'已刷新',lastChecked:100};

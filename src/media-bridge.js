@@ -88,26 +88,41 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
     if(client.range&&type==='segment')headers.range=client.range;
     if(client['if-range']&&type==='segment')headers['if-range']=client['if-range'];
     try{
-      // Native URL rewriting streams ordinary segments/MP4 and preserves Range,
+      // Native URL rewriting streams progressive MP4 and preserves Range,
       // HEAD, 206 and 416 without buffering an entire film in JavaScript.
-      if(nativeForward&&type==='segment'&&!headers.cookie&&!headers.authorization){
+      // HLS segments are buffered instead: some sources redirect through
+      // flaky gateways (PPnix IPFS) that close mid-segment, and Safari's
+      // native HLS gives up instead of retrying, so the bridge retries
+      // here where each attempt can land on a different gateway.
+      if(nativeForward&&type==='segment'&&record.format==='progressive'&&!headers.cookie&&!headers.authorization){
         return {forward:{url,headers:{...headers,Host:/^https?:\/\/([^/]+)/.exec(url)[1]}}};
       }
       // Echo-only hosts cannot change the destination URL. Bound progressive
       // ranges so the script never intentionally fetches a complete movie.
       const partial=type==='segment'&&record.format==='progressive'&&req.method!=='HEAD';
       if(partial)headers.range=boundedRange(client.range);
-      let response;const deadline=Date.now()+18000;
-      for(let hop=0;hop<6;hop++){
-        const remaining=deadline-Date.now();if(remaining<1000)throw Error('媒体请求超时');let timer;
-        try{response=await Promise.race([send({url,method:type==='segment'?req.method.toLowerCase():'get',headers,binary:type!=='playlist',timeoutMs:Math.min(15000,remaining)}),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('媒体请求超时')),remaining))]);}finally{clearTimeout(timer);}
-        response.headers=lower(response.headers);
-        if(response.url&&response.url!==url)throw Error('代理自动跟随了媒体重定向，请更新脚本配置');
-        if([301,302,303,307,308].includes(Number(response.status))&&response.headers.location){
-          const target=checkURL(resolveURI(response.headers.location,url));
-          if(origin(target)!==origin(url)){delete headers.cookie;delete headers.authorization;}
-          url=target;if(hop===5)throw Error('媒体重定向超过 5 次');continue;
-        }break;
+      let response;const deadline=Date.now()+(type==='segment'?22000:18000);
+      const attempts=type==='segment'?3:2;
+      for(let attempt=0;;attempt++){
+        let attemptURL=url;const attemptHeaders={...headers};
+        try{
+          for(let hop=0;hop<6;hop++){
+            const remaining=deadline-Date.now();if(remaining<1000)throw Error('媒体请求超时');let timer;
+            try{response=await Promise.race([send({url:attemptURL,method:type==='segment'?req.method.toLowerCase():'get',headers:attemptHeaders,binary:type!=='playlist',timeoutMs:Math.min(12000,remaining)}),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('媒体请求超时')),remaining))]);}finally{clearTimeout(timer);}
+            response.headers=lower(response.headers);
+            if(response.url&&response.url!==attemptURL)throw Error('代理自动跟随了媒体重定向，请更新脚本配置');
+            if([301,302,303,307,308].includes(Number(response.status))&&response.headers.location){
+              const target=checkURL(resolveURI(response.headers.location,attemptURL));
+              if(origin(target)!==origin(attemptURL)){delete attemptHeaders.cookie;delete attemptHeaders.authorization;}
+              attemptURL=target;if(hop===5)throw Error('媒体重定向超过 5 次');continue;
+            }break;
+          }
+          const status=Number(response.status);
+          if(status>=500&&attempt<attempts-1)continue;
+          url=attemptURL;break;
+        }catch(e){
+          if(attempt>=attempts-1||Date.now()>deadline-1000)throw e;
+        }
       }
       const status=Number(response.status);
       if(status===416)return {status,headers:{'Content-Range':response.headers['content-range']||'bytes */*'},body:''};
@@ -132,7 +147,8 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
         }
         if(bytes.length!==16)throw Error('媒体密钥长度异常：'+bytes.length+' 字节');
       }
-      const out=reply(status,'',response.headers['content-type']||'application/octet-stream');
+      const upstreamType=response.headers['content-type']||'application/octet-stream';
+      const out=reply(status,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType);
       for(const k of ['content-range','accept-ranges'])if(response.headers[k])out.headers[k]=response.headers[k];
       if(req.method==='HEAD'&&/^\d+$/.test(response.headers['content-length']||''))out.headers['content-length']=response.headers['content-length'];
       out.body=req.method==='HEAD'?'':bytes;return out;
