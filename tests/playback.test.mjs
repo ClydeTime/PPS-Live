@@ -78,7 +78,7 @@ test('32-byte AES key bodies are normalized regardless of plugin or key URL',asy
  assert.deepEqual(Array.from((await raw.serve({url:keyPath,method:'GET',headers:{}})).body),Array.from({length:16},(_,i)=>i+40));
  const hex=host(async()=>({status:200,headers:{},body:new TextEncoder().encode('00112233445566778899aabbccddeeff')}));
  hex.manage({action:'create',id,stream});
- assert.deepEqual(Array.from((await hex.serve({url:keyPath,method:'GET',headers:{}})).body),[0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255]);
+ assert.deepEqual(Array.from((await hex.serve({url:keyPath,method:'GET',headers:{}})).body),Array.from(new TextEncoder().encode('0011223344556677')));
  const bad=host(async()=>({status:200,headers:{},body:Uint8Array.of(1,2,3)}));
  bad.manage({action:'create',id,stream});
  assert.equal((await bad.serve({url:keyPath,method:'GET',headers:{}})).status,502);

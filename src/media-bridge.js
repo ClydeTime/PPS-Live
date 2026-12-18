@@ -137,14 +137,12 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
       if(bytes.length>8388608)throw Error('单个缓冲媒体资源超过 8 MiB');
       if(partial&&bytes.length>2097152)throw Error('上游忽略了媒体分段大小限制');
       if(type==='key'){
-        // AES-128 keys are 16 bytes. Some sources (PPnix verified) return 32
-        // raw bytes whose first half is the key; others return hex text.
-        // A 32-byte body can never be a valid AES-128 key as-is, so normalize
+        // AES-128 keys are 16 bytes. PPnix returns a 32-character hex-looking
+        // text whose first 16 characters (ASCII bytes) are the key — verified
+        // by decrypting a segment: hex-decoding the text yields garbage.
+        // A 32-byte body can never be a valid AES-128 key as-is, so truncate
         // it instead of depending on the plugin id or exact key URL.
-        if(bytes.length===32){
-          const text=String.fromCharCode(...bytes);
-          bytes=/^[0-9a-f]{32}$/i.test(text)?Uint8Array.from({length:16},(_,i)=>parseInt(text.slice(i*2,i*2+2),16)):bytes.slice(0,16);
-        }
+        if(bytes.length===32)bytes=bytes.slice(0,16);
         if(bytes.length!==16)throw Error('媒体密钥长度异常：'+bytes.length+' 字节');
       }
       const upstreamType=response.headers['content-type']||'application/octet-stream';

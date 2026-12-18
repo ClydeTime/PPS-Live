@@ -1,14 +1,14 @@
 {
-  "version": "0.7.4",
-  "build": "06cf1c7ca512",
+  "version": "0.7.5",
+  "build": "30dc8662a257",
   "host": "pps.com",
   "remoteScripts": true,
-  "scriptBytes": 467927,
+  "scriptBytes": 467797,
   "artifacts": {
     "hghub.js": {
-      "sourceBytes": 744211,
+      "sourceBytes": 743984,
       "minFile": "hghub.min.js",
-      "minBytes": 467927
+      "minBytes": 467797
     }
   }
 }

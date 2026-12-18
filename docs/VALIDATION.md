@@ -1,6 +1,8 @@
 # 验证记录
 
-## 0.7.1 – 0.7.4 真机反馈修复（2026-12-18）
+## 0.7.1 – 0.7.5 真机反馈修复（2026-12-18）
+
+- 0.7.5：本地用真实 PPnix 清单经桥接 + hls.js 复现 fragParsingError 后定位真因：密钥接口返回 32 字符的十六进制外观文本，真密钥是其前 16 个字符的 ASCII 字节，0.7.2 引入的「十六进制文本解码」分支把密钥改错了。现 32 字节密钥体一律截断前 16 字节。修复后本地 hls.js 经桥接实播 PPnix 1080P（currentTime 正常推进、无错误事件），openssl 解密首分片为正常 H.264/AAC TS。53 项测试通过，待真机确认。
 
 - 0.7.4：用户提供的 Surge 请求记录显示 PPnix 分片经 ipfs.ppnix.com 多级重定向到随机 IPFS 网关（*.ppnix.com、ipfs-internal.xnftdata.com 等），网关中途关闭连接（Client-side stream closed），Safari 原生 HLS 不重试而直接解码失败；官方站播放器带分片重试。现 HLS 分片改由桥接缓冲抓取并最多重试 3 次（每次可落到不同网关），密钥/清单重试 2 次，HLS 分片 Content-Type 规范为 video/mp2t；progressive MP4 仍原生转发保 Range。自动化测试 53 项通过，待真机确认。
 
