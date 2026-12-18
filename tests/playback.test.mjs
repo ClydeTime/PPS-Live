@@ -93,3 +93,14 @@ test('echo-host HLS segment fetch retries through flaky gateways',async()=>{
  assert.equal(tries,3);assert.equal(part.status,200);assert.equal(part.headers['Content-Type'],'video/mp2t');
  assert.deepEqual(Array.from(part.body),[0x47,9]);
 });
+test('segment probe retries gateways then redirects Safari to a healthy one',async()=>{
+ let tries=0;const bridge=host(async r=>{
+   if(r.url.includes('cdn.example')){tries++;if(tries<3)throw Error('stream closed');
+     return {status:206,headers:{},body:Uint8Array.of(0x47)};}
+   return {status:200,headers:{},body:'#EXTM3U\nhttps://cdn.example/part.ts\n'};
+ });
+ bridge.manage({action:'create',id,stream});
+ const manifest=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
+ const path=manifest.body.split('\n')[1],part=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{}});
+ assert.equal(tries,3);assert.equal(part.status,302);assert.equal(part.headers.Location,'https://cdn.example/part.ts');
+});

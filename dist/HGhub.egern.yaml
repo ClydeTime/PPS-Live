@@ -16,7 +16,7 @@ scriptings:
   - http_request:
       name: pps-live
       match: "^https://pps\\.com(?::443)?/"
-      script_url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=eb698b7dd8d2"
+      script_url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=9df2c7c83c7a"
       body_required: true
       max_size: 1048576
       timeout: 25

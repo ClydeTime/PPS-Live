@@ -95,6 +95,32 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
       // segments reach 5.7 MB, so Safari received truncated data. Only
       // echo-only hosts (Quantumult X) buffer, with retries.
       if(nativeForward&&type==='segment'&&!headers.cookie&&!headers.authorization){
+        // Some sources (PPnix IPFS) redirect each segment to a random
+        // gateway that often closes mid-download, and Safari's native HLS
+        // does not retry. Resolve the redirect chain here with a small
+        // range probe, retrying until a gateway actually serves bytes,
+        // then hand Safari that gateway URL directly. The segment itself
+        // never passes through the script (Surge iOS caps script bodies
+        // around 1 MB; segments reach 5.7 MB).
+        if(record.format==='hls'&&req.method==='GET'&&!client.range){
+          for(let attempt=0;attempt<4;attempt++){
+            let probeURL=url;const probeHeaders={...headers,range:'bytes=0-65535'};
+            delete probeHeaders['if-range'];
+            try{
+              for(let hop=0;hop<6;hop++){
+                const res=await send({url:probeURL,method:'get',headers:probeHeaders,binary:true,timeoutMs:8000});
+                const resHeaders=lower(res.headers),status=Number(res.status);
+                if([301,302,303,307,308].includes(status)&&resHeaders.location){
+                  probeURL=checkURL(resolveURI(resHeaders.location,probeURL));continue;
+                }
+                if((status===200||status===206)&&byteView(res.body).length>0){
+                  return {status:302,headers:{Location:probeURL,'Cache-Control':'no-store'},body:''};
+                }
+                break;
+              }
+            }catch(e){/* next attempt may land on a healthier gateway */}
+          }
+        }
         return {forward:{url,headers:{...headers,Host:/^https?:\/\/([^/]+)/.exec(url)[1]}}};
       }
       // Echo-only hosts cannot change the destination URL. Bound progressive
