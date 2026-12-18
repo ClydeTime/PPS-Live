@@ -1,6 +1,8 @@
 # 验证记录
 
-## 0.7.1 – 0.8.0 真机反馈修复（2026-12-18）
+## 0.7.1 – 0.8.1 真机反馈修复（2026-12-18）
+
+- 0.8.1：真机 v0.8.0 记录显示清单已加载但无任何分片/密钥请求，hls.js 在 iOS ManagedMediaSource 上未启动加载。改为先 attachMedia、MEDIA_ATTACHED 后再 loadSource，禁用 transmux worker 与远程播放（MMS 要求），致命错误提示带上 hls.js 错误细节。53 项测试通过，待真机确认。
 
 - 0.8.0：真机 v0.7.9 记录显示探活+302 后完整分片（764 KB）与密钥都已送达 Safari，仍解码失败——IPFS 网关分片 Content-Type 为 application/octet-stream，Safari 原生 HLS 不接受。改走官方站同款路线：页面内嵌 hls.js（light 版）经 MSE 播放 HLS，分片保持同源原生转发（跨域 302 会被 XHR 的 CORS 拦截，已本地复现），网关断流由 hls.js 重试换网关，密钥仍经桥接截断。压缩脚本增至约 858 KB。本地以 hls.js light + 桥接实播 PPnix 8590 1080P 正常推进、零错误；53 项测试通过，待真机确认。
 

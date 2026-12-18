@@ -457,9 +457,14 @@ async function detail(id,source=active,resume=null){
           // retries flaky gateways; hls.js over MSE does both, like the
           // official PPnix player. Fall back to native when MSE is absent.
           if(stream.format==='hls'&&Hls.isSupported()){
-            hls=new Hls({maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
-            hls.on(Hls.Events.ERROR,(event,data)=>{if(data.fatal&&generation===sequence&&turn===playbackSeq&&quality===qualityTurn)tell('视频解码失败：可能是编码不支持或分片/密钥无效；可重新选择分集或切换线路。',true);});
-            hls.loadSource(prepared.url);hls.attachMedia(video);
+            // iOS Safari uses ManagedMediaSource: it needs remote playback
+            // disabled, and the transmux worker can stall there, so attach
+            // first and load only once the media is attached.
+            video.disableRemotePlayback=true;
+            hls=new Hls({enableWorker:false,maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
+            hls.on(Hls.Events.ERROR,(event,data)=>{if(data.fatal&&generation===sequence&&turn===playbackSeq&&quality===qualityTurn)tell('视频解码失败（'+data.details+'）：可重新选择分集或切换线路。',true);});
+            hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(prepared.url));
+            hls.attachMedia(video);
           }else video.src=prepared.url;
           const record=()=>{if(generation!==sequence||turn!==playbackSeq)return;
             const pluginId=source.entry.meta.id;
