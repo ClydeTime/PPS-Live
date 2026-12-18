@@ -1,4 +1,23 @@
-import Hls from 'hls.js/dist/hls.light.min.js';
+// hls.js (389 KB) is not bundled: it would dominate the proxy script
+// the proxy software must parse on every wake. It is loaded lazily
+// from a pinned CDN copy (SRI-checked) on first HLS playback and
+// cached by the browser afterwards; native HLS is the fallback.
+let hlsLoad=null;
+const loadHls=()=>hlsLoad??=(async()=>{
+  for(const src of ['https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.light.min.js',
+    'https://unpkg.com/hls.js@1.7.5/dist/hls.light.min.js']){
+    try{
+      await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src=src;script.integrity='sha384-/BeMujhYypqhHfF/9NoUd/mu4azOqthJxhAorPzxz/v+J/NBslwnsuXAKDjKNGMv';
+        script.crossOrigin='anonymous';script.onload=resolve;script.onerror=reject;
+        document.head.append(script);
+      });
+      if(window.Hls)return window.Hls;
+    }catch{}
+  }
+  return null;
+})();
 import {createCoverLoader} from './cover-loader.js';
 import {relevance} from './search-ranking.js';
 import {needsConsent as needs,canBrowse as browse,assertConsent as consent} from './content-access.js';
@@ -456,7 +475,9 @@ async function detail(id,source=active,resume=null){
           // application/octet-stream (PPnix IPFS gateways) and never
           // retries flaky gateways; hls.js over MSE does both, like the
           // official PPnix player. Fall back to native when MSE is absent.
-          if(stream.format==='hls'&&Hls.isSupported()){
+          const Hls=stream.format==='hls'?await loadHls():null;
+          if(quality!==qualityTurn||generation!==sequence||turn!==playbackSeq)return;
+          if(Hls&&Hls.isSupported()){
             // iOS Safari uses ManagedMediaSource: it needs remote playback
             // disabled, and the transmux worker can stall there, so attach
             // first and load only once the media is attached.

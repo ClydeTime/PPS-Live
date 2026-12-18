@@ -72,7 +72,7 @@ for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowr
     assert.deepEqual(Buffer.from(qx?icon.bodyBytes:icon.body),await readFile(new URL('../src/icon.png',import.meta.url)));
     assert.equal(status(await run('/',undefined,'other.example.com')),404);
     assert.equal(status(await run('/',undefined,config.host,'http')),404);
-    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.8.6',build:config.build});
+    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.8.7',build:config.build});
     const playbackId='a'.repeat(32),key=Array.from({length:16},(_,i)=>i);
     assert.equal(status(await run('/api/playback',{action:'create',id:playbackId,pluginId:'local.ppnix',stream:{url:'https://www.ppnix.com/list.m3u8',format:'hls',headers:{Referer:'https://source.example.com/'}}})),200);
     const manifest=(await run('/media/'+playbackId+'/root')).body;

@@ -44,7 +44,7 @@ test('every distributed JavaScript has a smaller minified pair and size metadata
     assert.ok(compact.length<source.length,file);
     // Cap raised from 600 KB when hls.js (light) was bundled for MSE
     // playback; Safari native HLS cannot play octet-stream segments.
-    assert.ok(compact.length<950000,file+' must stay small enough for proxy script engines: '+compact.length);
+    assert.ok(compact.length<520000,file+' must stay small enough for proxy script engines: '+compact.length);
     if(file!=='demo.js'){
       assert.ok(source.toString().split('\n').length>500,'source should be readable');
       assert.deepEqual(info.artifacts[file],{sourceBytes:source.length,minFile,minBytes:compact.length});

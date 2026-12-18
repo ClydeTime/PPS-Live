@@ -12,7 +12,7 @@ async function handleHG(req, {app, store, send}) {
   req = {...req, headers};
   function reply(status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
     return {status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; connect-src 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      'Content-Security-Policy':"default-src 'none'; script-src 'self' blob: https://cdn.jsdelivr.net https://unpkg.com; worker-src 'self' blob:; style-src 'self'; connect-src 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'Referrer-Policy':'no-referrer'},body:typeof body === 'string' ? body : JSON.stringify(body)};
   }
   try {
