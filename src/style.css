@@ -28,7 +28,8 @@ main{padding-top:14px}
 .mast{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:10px;min-height:calc(var(--topbar) + env(safe-area-inset-top));padding:env(safe-area-inset-top) max(var(--edge),calc((100% - 1120px)/2)) 0;background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;text-decoration:none;min-height:44px;white-space:nowrap}
 .brand img{width:30px;height:30px;object-fit:cover;border-radius:8px}
-.brand-name{display:none}
+.brand-name{display:inline;font-size:18px;letter-spacing:.02em}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mast-spacer{flex:1}
 .icon-button{width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:transparent;border-color:transparent;color:var(--muted)}
 .icon-button svg{width:19px;height:19px}
@@ -189,6 +190,20 @@ video{display:block;width:100%;aspect-ratio:16/9;max-height:65vh;background:#000
 .plugin-pick input{width:18px;height:18px;min-height:18px;margin:0}
 .plugin-pick:has(input:checked){border-color:var(--accent);background:var(--soft)}
 .plugin-pick:has(input:disabled){opacity:.5;cursor:default}
+.import-summary{margin:18px 0 8px;font-size:13px;color:var(--muted)}
+.import-results{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.import-row{display:flex;align-items:center;gap:10px;padding:11px 14px}
+.import-row+.import-row{border-top:1px solid var(--line)}
+.import-mark{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1px solid var(--line);color:transparent}
+.import-row.pending .import-mark{border-top-color:var(--muted);animation:spin .8s linear infinite}
+.import-row.ok .import-mark{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.import-row.bad .import-mark{background:var(--error);border-color:var(--error);color:#2a100c}
+.import-copy{flex:1;min-width:0}
+.import-copy strong{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.import-copy small{display:block;margin-top:2px;overflow-wrap:anywhere}
+.import-state{font-size:12px;color:var(--muted);white-space:nowrap}
+.import-row.ok .import-state{color:var(--ink)}
+.import-row.bad .import-state{color:var(--error)}
 .subscription-info{margin:12px 0 20px;color:var(--muted);font-size:13px}
 .subscription-info summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:4px}
 .subscription-info p{margin:8px 0}

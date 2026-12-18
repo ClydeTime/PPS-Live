@@ -164,8 +164,15 @@ async function show(next,{push=true,restore=false}={}){
     };
     const all=button('推荐',()=>filterSection(null));all.setAttribute('aria-pressed','true');filters.append(all);filterButtons.push(all);
     content.append(filters,banner);
-    const renderPage=(page,cursor)=>{
+    const seenSections=new Set();
+    const renderPage=(page,cursor,showMore=true)=>{
+      let added=0;
       for(const section of page.items||[]){
+        // Some plugins ignore the cursor and return the first page again;
+        // never render a section that is already on the page.
+        const key=(section.title||'')+'|'+(section.items||[]).map(item=>item.id).join(',');
+        if(seenSections.has(key))continue;
+        seenSections.add(key);added++;
         const index=sections.length,box=el('section',undefined,{className:'content-section'});
         const tab=button(section.title||'精选',()=>filterSection(index));filterButtons.push(tab);filters.append(tab);sections.push(box);
         const head=el('div',undefined,{className:'section-head'});head.append(el('h2',section.title||'精选'));
@@ -178,7 +185,7 @@ async function show(next,{push=true,restore=false}={}){
         content.append(box);
       }
       filterSection(selected);
-      if(page.next){const more=button('加载更多分区',async()=>{await home(page.next);more.remove();});more.classList.add('more-button');content.append(more);}
+      if(showMore&&page.next&&added&&page.next!==cursor){const more=button('加载更多分区',async()=>{await home(page.next);more.remove();});more.classList.add('more-button');content.append(more);}
       if(!(page.items||[]).length&&!cursor)empty('暂无内容','可尝试搜索或更换来源。');
       tell('');
     };
@@ -186,7 +193,7 @@ async function show(next,{push=true,restore=false}={}){
       const source=active;
       if(!cursor&&!forceHomeRefresh){
         const hit=homeCache.get(sourceId);
-        if(hit&&Date.now()-hit.at<180000){renderPage(hit.page,cursor);return;}
+        if(hit&&Date.now()-hit.at<180000){hit.pages.forEach((page,index)=>renderPage(page,index?hit.pages[index-1].next:null,index===hit.pages.length-1));return;}
       }
       const skeleton=cursor?null:skeletonGrid(6);
       if(skeleton)content.append(skeleton);
@@ -194,7 +201,9 @@ async function show(next,{push=true,restore=false}={}){
       try{
         const page=await invoke('home.getSections',{cursor,limit:30});
         if(generation!==sequence||source!==active)return;
-        if(!cursor)homeCache.set(sourceId,{at:Date.now(),page});
+        const hit=homeCache.get(sourceId);
+        if(!cursor||!hit)homeCache.set(sourceId,{at:Date.now(),pages:[page]});
+        else hit.pages.push(page);
         renderPage(page,cursor);
       }finally{skeleton?.remove();}
     };
@@ -525,12 +534,28 @@ function previewSubscription(manifest,url,{push=true}={}){
   const results=el('div',undefined,{role:'status'}),actions=el('div',undefined,{className:'row'});
   actions.append(button('保存订阅',async()=>{await saveSubscription(url,manifest);notify('订阅已保存');}),button('导入所选插件',async()=>{
     if(!consent.checked)throw Error('请先确认信任所选插件');const selected=picks.filter(p=>p.check.checked&&!p.check.disabled).map(p=>p.item);if(!selected.length)throw Error('请至少选择一个插件');
-    await saveSubscription(url,manifest);results.replaceChildren();tell('正在逐项安装，请等待结果…');
-    await importBatch(selected,async item=>{const result=await downloadText(item.url);return install(result.text,{}, {source:result.url,expected:item,batch:true});},r=>{
+    await saveSubscription(url,manifest);tell('');
+    const summary=el('p','正在导入 0 / '+selected.length,{className:'import-summary'});
+    const list=el('ul',undefined,{className:'import-results'}),rows=new Map();
+    for(const item of selected){
+      const row=el('li',undefined,{className:'import-row pending'});
+      const mark=el('span','',{className:'import-mark',ariaHidden:'true'});
+      const copy=el('span',undefined,{className:'import-copy'});copy.append(el('strong',item.name));
+      const state=el('span','等待中',{className:'import-state'});
+      row.append(mark,copy,state);list.append(row);rows.set(item.id,{row,mark,copy,state});
+    }
+    results.replaceChildren(summary,list);
+    let done=0,failed=0;
+    await importBatch(selected,async item=>{const entry=rows.get(item.id);entry.state.textContent='安装中…';const result=await downloadText(item.url);return install(result.text,{}, {source:result.url,expected:item,batch:true});},r=>{
       const success=['ready','disabled'].includes(r.status),pick=picks.find(p=>p.item.id===r.item.id);
       pick.stateLabel.textContent=r.item.version+' · '+(success?'已安装':'失败');
-      if(success)pick.check.checked=false;
-      results.append(el('p',r.item.name+'：'+(success?'已成功':'失败：'+r.error),{className:success?'':'error'}));
+      if(success)pick.check.checked=false;else failed++;
+      done++;summary.textContent=(done<selected.length?'正在导入 ':'导入完成 · 成功 '+(done-failed)+' / ')+done+(done<selected.length?' / '+selected.length:'')+(failed?' · 失败 '+failed:'');
+      const entry=rows.get(r.item.id);
+      entry.row.className='import-row '+(success?'ok':'bad');
+      entry.mark.textContent=success?'✓':'✕';
+      entry.state.textContent=success?'已安装':'失败';
+      if(!success&&r.error)entry.copy.append(el('small',r.error,{className:'error'}));
     });
     sourceOptions();tell('');
   },true));content.append(actions,results);
