@@ -28,12 +28,12 @@ async(page)=>{
   await page.evaluate(entries=>{localStorage.clear();localStorage.setItem('hg.plugins',JSON.stringify(entries));},entries);
   let heldWorker,workerSeen;
   const requested=new Promise(resolve=>{workerSeen=resolve;});
-  await page.route('**/worker.js',route=>{heldWorker=route;workerSeen();});
+  await page.route('**/worker.js*',route=>{heldWorker=route;workerSeen();});
   await page.reload({waitUntil:'domcontentloaded'});
   await requested;
   await page.locator('nav [data-view=settings]').click();
   await heldWorker.continue();
-  await page.unroute('**/worker.js');
+  await page.unroute('**/worker.js*');
   await page.waitForFunction(()=>document.querySelector('#source-label').textContent==='片库一');
   assert(await page.locator('#page-title').innerText()==='我的','Source initialization stole navigation');
   await page.locator('nav [data-view=home]').click();
@@ -68,7 +68,7 @@ async(page)=>{
     assert(!await page.locator('#source-switch').isVisible(),'Source shown outside home: '+view);
     if(view==='search'){
       await page.getByRole('searchbox').fill('关键字');
-      await page.locator('.search-form button').click();
+      await page.locator('.search-form button[type=submit]').click();
       const matches=page.getByRole('button',{name:'打开详情：关键字 搜索结果'});
       for(let i=0;i<6&&await matches.count()<6;i++){
         await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
@@ -76,15 +76,15 @@ async(page)=>{
         await page.waitForTimeout(100);
       }
       await matches.nth(5).waitFor();
-      await page.locator('summary').click();
-      await page.getByLabel('当前插件',{exact:true}).check();
-      await page.locator('.search-form button').click();
+      await page.getByRole('button',{name:'当前插件',exact:true}).click();
+      await page.locator('.search-form button[type=submit]').click();
       await matches.first().waitFor();
       assert(await matches.count()===1,'Current source search');
-      await page.locator('summary').click();
+      await page.getByRole('button',{name:'多选来源',exact:true}).click();
       await page.getByLabel('片库一',{exact:true}).check();
       await page.getByLabel('片库二',{exact:true}).check();
-      await page.locator('.search-form button').click();
+      await page.getByRole('button',{name:'确定',exact:true}).click();
+      await page.locator('.search-form button[type=submit]').click();
       if(await matches.count()<2)await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
       await matches.nth(1).waitFor();
       assert(await matches.count()===2,'Multi-source search');

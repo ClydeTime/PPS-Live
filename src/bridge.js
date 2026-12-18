@@ -1,8 +1,8 @@
 /* PPS Live: shared request handler. Generated assets are prepended. */
 async function handleHG(req, {app, store, send}) {
   const headers = Object.fromEntries(Object.entries(req.headers || {}).map(([k,v]) => [k.toLowerCase(),v]));
-  function reply(status, body, type = 'application/json; charset=utf-8') {
-    return {status,headers:{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+  function reply(status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
+    return {status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'Referrer-Policy':'no-referrer'},body:typeof body === 'string' ? body : JSON.stringify(body)};
   }
@@ -14,7 +14,16 @@ async function handleHG(req, {app, store, send}) {
     const mediaBridge=HGMedia.createMediaBridge({store,send,reply,checkURL:checkMediaURL,byteView,nativeForward:app!=='Quantumult X'});
     if(path.startsWith('/media/'))return await mediaBridge.serve(req);
     if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(HG_ASSETS,path)) {
-      const asset=HG_ASSETS[path],response=reply(200,asset.body,asset.type);
+      // The entry page always revalidates so a script update is picked up at once.
+      // Versioned assets are immutable: the browser serves them without waking the
+      // proxy script at all, which is where nearly all repeat-load cost used to go.
+      const asset=HG_ASSETS[path],entry=path==='/'||path==='/index.html';
+      const versioned=new RegExp('[?&]v='+HG_CONFIG.build+'(?:&|$)').test(req.url);
+      const cache=entry?'no-store':versioned?'public, max-age=31536000, immutable':'no-cache';
+      const etag='"'+HG_CONFIG.build+path+'"';
+      if(!entry&&headers['if-none-match']===etag)return reply(304,'',asset.type,cache);
+      const response=reply(200,asset.body,asset.type,cache);
+      if(!entry)response.headers.ETag=etag;
       if(asset.encoding==='base64')response.body=decodeAsset(asset.body);
       return response;
     }

@@ -12,6 +12,21 @@ function request(path,{body,headers={},loon=false,upstream}={}){
   });
 }
 test('embedded page and assets are returned without upstream traffic',async()=>{for(const p of ['/','/app.js','/worker.js','/style.css']){const r=await request(p);assert.equal(r.response.status,200);assert.equal(r.calls,0);assert.ok(r.response.body.length>100);}});
+test('entry page revalidates while versioned assets are immutable and unversioned assets revalidate by ETag',async()=>{
+  const entry=await request('/');
+  assert.equal(entry.response.headers['Cache-Control'],'no-store');
+  const versioned=await request('/app.js?v='+config.build);
+  assert.equal(versioned.response.headers['Cache-Control'],'public, max-age=31536000, immutable');
+  const plain=await request('/style.css');
+  assert.equal(plain.response.headers['Cache-Control'],'no-cache');
+  const etag=plain.response.headers.ETag;
+  assert.ok(etag);
+  const revalidated=await request('/style.css',{headers:{'If-None-Match':etag}});
+  assert.equal(revalidated.response.status,304);
+  assert.equal(revalidated.response.body,'');
+  const api=await request('/api/status');
+  assert.equal(api.response.headers['Cache-Control'],'no-store');
+});
 test('token and origin block cross-origin bridge access',async()=>{for(const headers of [{'X-HG-Token':'bad'},{Origin:'https://evil.example'}]){const r=await request('/api/fetch',{body:{url:'https://raw.githubusercontent.com/a'},headers});assert.equal(r.response.status,403);assert.equal(r.calls,0);}});
 test('rejects HTTP, private addresses, credentials, deceptive hosts',async()=>{for(const url of ['http://raw.githubusercontent.com/a','https://127.0.0.1','https://[::1]/','https://0x7f000001/','https://2130706433/','https://printer.local/','https://name.internal/','https://pps.com/','https://raw.githubusercontent.com@evil.example/a','https://raw.githubusercontent.com\\@evil.example/a']){const r=await request('/api/fetch',{body:{url}});assert.equal(r.response.status,400,url);assert.equal(r.calls,0);}});
 test('Surge uses seconds; Loon milliseconds; redirect/cookie handling disabled',async()=>{for(const loon of [false,true]){const r=await request('/api/fetch',{loon,body:{url:'https://raw.githubusercontent.com/a',timeoutMs:3000,headers:{Host:'evil','Content-Length':'1',Referer:'https://example.com'}},upstream:o=>{assert.equal(o.timeout,loon?3000:3);assert.equal(o['auto-redirect'],false);assert.equal(o['auto-cookie'],false);assert.equal(o.headers.Host,undefined);assert.equal(o.headers.Referer,'https://example.com');}});const data=JSON.parse(r.response.body);assert.equal(data.status,302);assert.equal(data.headers.location,'https://blocked.example/');assert.equal(data.headers['set-cookie'],undefined);}});
@@ -53,7 +68,7 @@ for(const variant of ['source','min']) for(const app of ['Surge','Loon','Shadowr
     assert.deepEqual(Buffer.from(qx?icon.bodyBytes:icon.body),await readFile(new URL('../src/icon.png',import.meta.url)));
     assert.equal(status(await run('/',undefined,'other.example.com')),404);
     assert.equal(status(await run('/',undefined,config.host,'http')),404);
-    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.6.1',build:config.build});
+    assert.deepEqual(JSON.parse((await run('/api/status')).body),{app,version:'0.7.0',build:config.build});
     const playbackId='a'.repeat(32),key=Array.from({length:16},(_,i)=>i);
     assert.equal(status(await run('/api/playback',{action:'create',id:playbackId,pluginId:'local.ppnix',stream:{url:'https://www.ppnix.com/list.m3u8',format:'hls',headers:{Referer:'https://source.example.com/'}}})),200);
     const manifest=(await run('/media/'+playbackId+'/root')).body;

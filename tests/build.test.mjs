@@ -15,7 +15,7 @@ const entries={
 test('install metadata includes public artwork and supported category fields',async()=>{
   for(const file of Object.keys(entries)){
     const config=await readFile(new URL(file,dist),'utf8');
-    assert.match(config,/https:\/\/raw\.githubusercontent\.com\/ClydeTime\/HgHub-Lite\/main\/src\/icon\.png/,file);
+    assert.match(config,/https:\/\/raw\.githubusercontent\.com\/ClydeTime\/PPS-Live\/main\/src\/icon\.png/,file);
     assert.match(config,/@ClydeTime/,file);
     assert.doesNotMatch(config,/HPP 点播/,file);
     if(file.endsWith('.sgmodule'))assert.match(config,/^#!category=MK$/m,file);
@@ -42,6 +42,7 @@ test('every distributed JavaScript has a smaller minified pair and size metadata
     const minFile=file.replace(/\.js$/,'.min.js');
     const source=await readFile(new URL(file,dist)),compact=await readFile(new URL(minFile,dist));
     assert.ok(compact.length<source.length,file);
+    assert.ok(compact.length<600000,file+' must stay small enough for proxy script engines: '+compact.length);
     if(file!=='demo.js'){
       assert.ok(source.toString().split('\n').length>500,'source should be readable');
       assert.deepEqual(info.artifacts[file],{sourceBytes:source.length,minFile,minBytes:compact.length});

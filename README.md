@@ -10,12 +10,12 @@
 
 | 代理软件 | 配置链接 | 安装位置 |
 | --- | --- | --- |
-| Surge | [模块](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.sgmodule) | 模块 → 从 URL 添加 |
-| Loon | [插件](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.plugin) | 插件 → 从 URL 添加 |
-| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.snippet) | 重写 → 添加远程资源 |
-| Stash | [覆写](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.stoverride) | 覆写 → 通过 URL 导入，应用到当前配置 |
-| Egern | [模块](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.egern.yaml) | 工具 → 模块 → 添加 |
-| Shadowrocket | [模块](https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/HGhub.shadowrocket.sgmodule) | 当前配置 → 模块 → 从 URL 添加 |
+| Surge | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.sgmodule) | 模块 → 从 URL 添加 |
+| Loon | [插件](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.plugin) | 插件 → 从 URL 添加 |
+| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.snippet) | 重写 → 添加远程资源 |
+| Stash | [覆写](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.stoverride) | 覆写 → 通过 URL 导入，应用到当前配置 |
+| Egern | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.egern.yaml) | 工具 → 模块 → 添加 |
+| Shadowrocket | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/HGhub.shadowrocket.sgmodule) | 当前配置 → 模块 → 从 URL 添加 |
 
 1. 开启所用代理软件的脚本或重写功能，以及 HTTPS 解密（MITM）。安装该软件生成的 CA 证书，并在 iOS「设置 → 通用 → 关于本机 → 证书信任设置」中信任。
 2. Quantumult X 用户还需在 `[filter_local]` 的兜底规则前添加 `host, pps.com, direct`，并保留入口域名的 Fake IP 处理。
@@ -23,9 +23,13 @@
 
 ## 使用
 
-- **首页**可切换内容源和频道。长简介默认收起，可展开阅读；播放源旁可切换上一集和下一集，同一列表支持播完自动切集。部分线路需要在来源网页播放。
+- **首页**可切换内容源和频道，右上角可手动刷新。长简介默认收起，可展开阅读；播放源旁可切换上一集和下一集，同一列表支持播完自动切集。部分线路需要在来源网页播放。从详情返回列表时恢复原来的频道和滚动位置，浏览器返回手势同样有效。
 - **搜索**默认查询全部可用插件，也可限定当前插件或多选来源。按插件顺序查询，滚动到结果末尾才继续加载；每批新结果按标题匹配度排列，分组标题标明来源。多来源搜索每个插件最多展示 20 条，单来源搜索可继续分页。
-- **我的**直接展示收藏和观看历史，可选择日间、夜间或自动主题，默认跟随系统。成人控制位于页面底部；标记为成人内容的插件默认隐藏，确认开启后可见。
+- **我的**直接展示收藏和带进度的观看历史，点历史卡片继续播放；可选择日间、夜间或自动主题，默认跟随系统。成人控制位于页面底部；标记为成人内容的插件默认隐藏，确认开启后可见。
+
+## 性能
+
+页面和脚本都由代理软件在本机返回。入口页每次重新校验，带构建号的样式、脚本和图标由浏览器长缓存，重复打开不再唤醒代理脚本；首页、详情和封面在页面内短时缓存，切换标签页不重复请求内容源。想立即拉取最新内容，用首页右上角的刷新按钮。
 
 ## 数据保存在哪里
 

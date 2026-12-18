@@ -1,10 +1,10 @@
 name: "PPS Live"
 desc: "访问 https://pps.com，导入内容源，浏览、搜索与播放自己的片库。"
-icon: "https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/src/icon.png"
+icon: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/src/icon.png"
 author: "MartinsKing（@ClydeTime）"
-homepage: "https://github.com/ClydeTime/HgHub-Lite"
+homepage: "https://github.com/ClydeTime/PPS-Live"
 category: MK
-version: "0.6.1"
+version: "0.7.0"
 openUrl: "https://pps.com"
 rules:
   - DOMAIN,pps.com,DIRECT
@@ -22,5 +22,5 @@ http:
       timeout: 25
 script-providers:
   pps-live:
-    url: "https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/hghub.min.js?build=583e5ca63383"
+    url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=b8fe5c16fd49"
     interval: 86400
