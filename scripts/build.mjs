@@ -19,7 +19,7 @@ const shrinkJS=async(code,module=true)=>(await minify(code,{module,ecma:2020,com
 for(const [file,type] of [['index.html','text/html'],['style.css','text/css'],['theme.js','text/javascript'],['app.js','text/javascript'],['worker.js','text/javascript'],['demo.js','text/javascript']]){
   let body=(await readFile('src/'+file,'utf8')).replace(/\r\n/g,'\n');
   if(file==='worker.js'||file==='app.js'){
-    const bundled=await build({entryPoints:['src/'+file],bundle:true,write:false,metafile:true,format:'esm',platform:'browser',target:'es2020',legalComments:'inline'});
+    const bundled=await build({entryPoints:['src/'+file],bundle:true,write:false,metafile:true,format:'esm',platform:'browser',target:'es2020',legalComments:'inline',alias:{tldts:resolve('src/shims/tldts.js')}});
     body=bundled.outputFiles[0].text;
     for(const path of Object.keys(bundled.metafile.inputs)){
       const root=path.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0];if(root)bundledPackages.add(root);
@@ -29,7 +29,7 @@ for(const [file,type] of [['index.html','text/html'],['style.css','text/css'],['
   if(file==='index.html')body=body.replaceAll('__HG_BUILD__',config.build);
   const js=file.endsWith('.js');
   assets['/'+file]={body:js?await formatJS(body):body,type:type+'; charset=utf-8'};
-  minAssets['/'+file]={body:js?await shrinkJS(body):file==='style.css'?(await transform(body,{loader:'css',minify:true})).code:body,type:type+'; charset=utf-8'};
+  minAssets['/'+file]={body:js?await shrinkJS(body):file==='style.css'?(await transform(body,{loader:'css',minify:true})).code:file==='index.html'?body.replace(/>\s+</g,'><').replace(/\n\s*/g,'\n').trim():body,type:type+'; charset=utf-8'};
 }
 assets['/icon.png']=minAssets['/icon.png']={body:(await readFile('src/icon.png')).toString('base64'),type:'image/png',encoding:'base64'};
 const mediaBundle=await build({entryPoints:['src/media-bridge.js'],bundle:true,write:false,metafile:true,format:'iife',globalName:'HGMedia',platform:'browser',target:'es2020',legalComments:'inline'});

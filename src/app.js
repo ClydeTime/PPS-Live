@@ -34,6 +34,21 @@ let watched=read('history',[]);
 // must clear it too or playback resumes where it left off.
 const progressKeyOf=r=>'progress.'+r.pluginId+'.'+r.id+'.'+r.episodeId;
 const clearProgress=r=>write(progressKeyOf(r),0);
+// Clear-all must sweep every episode's resume key, not just the latest
+// episode kept in history, or other episodes still resume mid-way.
+// Returns the swept entries so undo can restore them.
+const sweepProgress=()=>{
+  const saved=[];
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(k?.startsWith('hg.progress.'))saved.push([k,localStorage.getItem(k)]);
+  }
+  saved.forEach(([k])=>localStorage.removeItem(k));
+  return saved;
+};
+// Empty history means nothing should resume; drop orphan keys left by
+// clears that predated progress cleanup.
+if(!watched.length)sweepProgress();
 const needsConsent=e=>needs(e,adultEnabled),canBrowse=e=>browse(e,adultEnabled),assertConsent=e=>consent(e,adultEnabled);
 const workers=new Map();
 let stopPlayback=()=>{};
@@ -184,8 +199,8 @@ function renderHistory(generation=sequence){
   const visible=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
   const head=el('div',undefined,{className:'section-head'});head.append(el('h2','观看历史'));
   if(visible.length)head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('观看历史',()=>{
-    const old=watched;watched=[];write('history',watched);old.forEach(clearProgress);renderHistory(generation);
-    notify('已清除全部观看历史',()=>{watched=old;write('history',watched);old.forEach(r=>write(progressKeyOf(r),r.position||0));renderHistory(generation);});
+    const old=watched,saved=sweepProgress();watched=[];write('history',watched);renderHistory(generation);
+    notify('已清除全部观看历史',()=>{watched=old;write('history',watched);saved.forEach(([k,v])=>localStorage.setItem(k,v));renderHistory(generation);});
   }));
   section.replaceChildren(head);
   if(!visible.length){section.append(el('p','暂无观看记录',{className:'muted empty-box'}));return;}
