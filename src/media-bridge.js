@@ -94,7 +94,11 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
       // Surge on iOS caps script-returned bodies around 1 MB and PPnix
       // segments reach 5.7 MB, so Safari received truncated data. Only
       // echo-only hosts (Quantumult X) buffer, with retries.
-      if(nativeForward&&type==='segment'&&!headers.cookie&&!headers.authorization){
+      // Ranged segment requests are buffered below instead: the page's
+      // hls.js loader fetches segments in sub-1 MB range chunks through
+      // the script, because a forwarded XHR would follow cross-origin
+      // redirects to gateways without CORS headers and fail.
+      if(nativeForward&&type==='segment'&&!client.range&&!headers.cookie&&!headers.authorization){
         // Segments stay same-origin through native forwarding: the page
         // plays HLS via hls.js/MSE, whose XHR would be CORS-blocked by a
         // cross-origin redirect to a gateway, and hls.js retries flaky

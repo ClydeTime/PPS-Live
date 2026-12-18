@@ -20,13 +20,13 @@ test('HLS rewrites nested playlists, audio, key, map, part and query relative to
  assert.throws(()=>rewritePlaylist('<html>blocked</html>','https://source.example/',id,checkURL),/不是 HLS/);
 });
 test('redirects strip credentials permanently; child credentials do not leak to CDN',async()=>{
- const calls=[];const bridge=host(async r=>{calls.push(r);return calls.length===1?{status:302,headers:{Location:'https://cdn.example/new/list.m3u8'}}:{status:200,headers:{},body:'#EXTM3U\n#EXTINF:1,\npart.ts\n'};});
+ const calls=[];const bridge=host(async r=>{calls.push(r);if(calls.length===1)return{status:302,headers:{Location:'https://cdn.example/new/list.m3u8'}};if(r.url.endsWith('.ts'))return{status:206,headers:{'Content-Range':'bytes 100-300/1000'},body:new Uint8Array(201)};return{status:200,headers:{},body:'#EXTM3U\n#EXTINF:1,\npart.ts\n'};});
  bridge.manage({action:'create',id,stream:{...stream,headers:{Cookie:'session',Authorization:'secret',Referer:'https://source.example/'}}});
  const response=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
  assert.equal(response.status,200);assert.equal(calls[1].headers.cookie,undefined);assert.equal(calls[1].headers.authorization,undefined);
  const path=response.body.split('\n').find(s=>s.startsWith('/media/'));
  const media=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{Range:'bytes=100-300','If-Range':'etag','X-HG-Token':'secret',Cookie:'browser','User-Agent':'Browser fixture'}});
- const sent=media.forward.headers;
+ assert.equal(media.status,206);assert.equal(media.headers['content-range'],'bytes 100-300/1000');const sent=calls.at(-1).headers;
  assert.equal(sent.range,'bytes=100-300');assert.equal(sent['if-range'],'etag');assert.equal(sent.cookie,undefined);assert.equal(sent['x-hg-token'],undefined);assert.equal(sent.referer,'https://source.example/');
  assert.equal(sent['user-agent'],'Browser fixture');
 });

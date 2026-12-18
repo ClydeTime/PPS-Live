@@ -461,7 +461,40 @@ async function detail(id,source=active,resume=null){
             // disabled, and the transmux worker can stall there, so attach
             // first and load only once the media is attached.
             video.disableRemotePlayback=true;
-            hls=new Hls({enableWorker:false,maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
+            // Segments are fetched in range chunks through the bridge:
+            // a plain forwarded XHR follows cross-origin redirects to
+            // IPFS gateways without CORS headers and fails, while a
+            // whole segment can exceed the proxy script's ~1 MB body cap.
+            class ChunkLoader extends Hls.DefaultConfig.loader{
+              load(context,config,callbacks){
+                if(context.type!=='fragment')return super.load(context,config,callbacks);
+                const start=context.rangeStart||0,end=context.rangeEnd||0,chunk=458752,parts=[];
+                let offset=start,total=end>start?end:0,aborted=false;
+                this.abort=()=>{aborted=true;};
+                const stats={trequest:performance.now(),tfirst:0,tload:0,loaded:0,total:0};
+                const step=async()=>{
+                  while(!aborted){
+                    const want=total?Math.min(chunk,total-offset):chunk;
+                    const res=await fetch(context.url,{headers:{Range:'bytes='+offset+'-'+(offset+want-1)}});
+                    if(!res.ok&&res.status!==206)throw Error('HTTP '+res.status);
+                    const buf=new Uint8Array(await res.arrayBuffer());
+                    if(!stats.tfirst)stats.tfirst=performance.now();
+                    parts.push(buf);offset+=buf.length;stats.loaded+=buf.length;
+                    const range=/\/(\d+)$/.exec(res.headers.get('content-range')||'');
+                    if(range&&!total)total=start+Number(range[1]);
+                    if(res.status===200||!buf.length||(total&&offset>=total))break;
+                    if(!total&&buf.length<want)break;
+                  }
+                  if(aborted)return;
+                  const data=new Uint8Array(stats.loaded);let at=0;
+                  for(const part of parts){data.set(part,at);at+=part.length;}
+                  stats.tload=performance.now();stats.total=stats.loaded;
+                  callbacks.onSuccess({url:context.url,data},stats,context,null);
+                };
+                step().catch(error=>{if(!aborted)callbacks.onError({code:0,text:String(error&&error.message||error)},context,null,stats);});
+              }
+            }
+            hls=new Hls({enableWorker:false,fLoader:ChunkLoader,maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
             hls.on(Hls.Events.ERROR,(event,data)=>{if(data.fatal&&generation===sequence&&turn===playbackSeq&&quality===qualityTurn)tell('视频解码失败（'+data.details+'）：可重新选择分集或切换线路。',true);});
             hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(prepared.url));
             hls.attachMedia(video);

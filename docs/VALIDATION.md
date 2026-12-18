@@ -1,6 +1,8 @@
 # 验证记录
 
-## 0.7.1 – 0.8.2 真机反馈修复（2026-12-18）
+## 0.7.1 – 0.8.3 真机反馈修复（2026-12-18）
+
+- 0.8.3：真机 v0.8.2 hls.js 已启动但报 fragLoadError：分片 XHR 原生转发后跟随跨域重定向到无 CORS 头的 IPFS 网关被浏览器拦截。改为自定义 hls.js loader 以 448 KB Range 分块经桥接同源取分片再拼装（避开脚本约 1 MB 返回上限），桥接对带 Range 的分片请求走缓冲+重试并透传 Content-Range。本地以相同 loader+CSP+桥接实播 PPnix 8590 正常推进；53 项测试通过，待真机确认。
 
 - 0.8.2：真机 v0.8.1 连清单请求都没有，MEDIA_ATTACHED 未触发。根因是页面 CSP 的 media-src 未包含 blob:，hls.js 的 MSE blob 地址被浏览器拦截。补上 blob:。53 项测试通过，待真机确认。
 
