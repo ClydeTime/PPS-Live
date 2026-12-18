@@ -17,7 +17,7 @@ async(page)=>{
   assert(lightFilter==='none','Day icon must retain original colors');
   await page.getByRole('button',{name:'夜间',exact:true}).click();
   assert(await theme()==='dark','Manual dark theme');
-  assert(await page.locator('.brand img').evaluate(img=>getComputedStyle(img).filter)!==lightFilter,'Icon does not adapt to theme');
+  assert(await page.locator('.brand img').evaluate(img=>getComputedStyle(img).filter)===lightFilter,'Icon colors must stay original in both themes');
   await page.reload();
   assert(await theme()==='dark','Theme does not survive reload');
   await page.getByRole('button',{name:'我的',exact:true}).click();
@@ -42,5 +42,5 @@ async(page)=>{
   assert(!await page.locator('#connection').innerText().then(text=>text.includes('已连接')),'Connection label not simplified');
   await page.getByRole('button',{name:'我的',exact:true}).click();
   await page.getByRole('button',{name:'自动',exact:true}).click();
-  return {defaultAuto:true,manualModes:true,systemChanges:true,persisted:true,adaptiveIcon:true,footer:true,pluginNote:true};
+  return {defaultAuto:true,manualModes:true,systemChanges:true,persisted:true,originalIconColors:true,footer:true,pluginNote:true};
 }

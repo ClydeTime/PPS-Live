@@ -25,7 +25,7 @@ async(page)=>{
   await page.reload();await page.waitForFunction(()=>localStorage.getItem('hg.active'),null,{timeout:5000}).catch(async()=>{throw Error('Source init: '+await page.locator('#message').innerText());});
   await page.setViewportSize({width:390,height:700});
   await page.getByRole('button',{name:'搜索',exact:true}).click();
-  const submit=async q=>{await page.getByRole('searchbox').fill(q);await page.locator('.search-form button').click();};
+  const submit=async q=>{await page.getByRole('searchbox').fill(q);await page.locator('.search-form button[type=submit]').click();};
   const calls=()=>page.evaluate(()=>['first','second'].map(id=>JSON.parse(localStorage.getItem('hg.store.'+id)||'{}').calls?.value||[]));
   await submit('三体');await page.locator('.media-card').nth(6).waitFor();
   await page.waitForTimeout(200);
@@ -80,8 +80,7 @@ async(page)=>{
   }
   const limits=await page.evaluate(()=>['first','second'].map(id=>JSON.parse(localStorage.getItem('hg.store.'+id)).limits.value));
   assert(JSON.stringify(limits)===JSON.stringify([[12,8],[12,8]]),'Extra requests after cap: '+JSON.stringify(limits));
-  await page.locator('form summary').click();
-  await page.getByRole('checkbox',{name:'当前插件',exact:true}).check();
+  await page.getByRole('button',{name:'当前插件',exact:true}).click();
   await submit('cap');
   await page.locator('.media-card').nth(11).waitFor();
   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));

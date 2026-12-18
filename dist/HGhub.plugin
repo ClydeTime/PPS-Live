@@ -1,15 +1,15 @@
 #!name=PPS Live
 #!desc=访问 https://pps.com，导入内容源，浏览、搜索与播放自己的片库。
 #!author=MartinsKing（@ClydeTime）
-#!homepage=https://github.com/ClydeTime/HgHub-Lite
-#!icon=https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/src/icon.png
+#!homepage=https://github.com/ClydeTime/PPS-Live
+#!icon=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/src/icon.png
 #!tag=MK
 
 [Rule]
 DOMAIN,pps.com,DIRECT
 
 [Script]
-http-request ^https://pps\.com(?::443)?/ script-path=https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/hghub.min.js?build=583e5ca63383, requires-body=true, timeout=25, tag=PPS Live
+http-request ^https://pps\.com(?::443)?/ script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=9ffc662da5b5, requires-body=true, binary-body-mode=true, timeout=25, tag=PPS Live
 
 [Mitm]
 hostname = pps.com

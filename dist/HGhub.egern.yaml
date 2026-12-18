@@ -1,8 +1,8 @@
 name: "PPS Live"
 description: "访问 https://pps.com，导入内容源，浏览、搜索与播放自己的片库。"
-icon: "https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/src/icon.png"
+icon: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/src/icon.png"
 author: "MartinsKing（@ClydeTime）"
-homepage: "https://github.com/ClydeTime/HgHub-Lite"
+homepage: "https://github.com/ClydeTime/PPS-Live"
 open_url: "https://pps.com"
 # Category: MK
 rules:
@@ -16,7 +16,7 @@ scriptings:
   - http_request:
       name: pps-live
       match: "^https://pps\\.com(?::443)?/"
-      script_url: "https://raw.githubusercontent.com/ClydeTime/HgHub-Lite/main/dist/hghub.min.js?build=583e5ca63383"
+      script_url: "https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=9ffc662da5b5"
       body_required: true
       max_size: 1048576
       timeout: 25

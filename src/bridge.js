@@ -1,9 +1,18 @@
 /* PPS Live: shared request handler. Generated assets are prepended. */
 async function handleHG(req, {app, store, send}) {
-  const headers = Object.fromEntries(Object.entries(req.headers || {}).map(([k,v]) => [k.toLowerCase(),v]));
-  function reply(status, body, type = 'application/json; charset=utf-8') {
-    return {status,headers:{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  // With binary-body-mode the proxy hands the request body over as bytes;
+  // that mode is what lets binary responses (media keys, segments, icon)
+  // reach the browser unmangled, so accept both shapes here.
+  if (req.body != null && typeof req.body !== 'string') req = {...req, body: decodeUTF8(byteView(req.body))};
+  // binary-body-mode may deliver headers as [{field,value}] instead of an object.
+  const rawHeaders = Array.isArray(req.headers)
+    ? Object.fromEntries(req.headers.map(h => [h.field,h.value]))
+    : (req.headers || {});
+  const headers = Object.fromEntries(Object.entries(rawHeaders).map(([k,v]) => [k.toLowerCase(),v]));
+  req = {...req, headers};
+  function reply(status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
+    return {status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff',
+      'Content-Security-Policy':"default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; connect-src 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'Referrer-Policy':'no-referrer'},body:typeof body === 'string' ? body : JSON.stringify(body)};
   }
   try {
@@ -14,7 +23,16 @@ async function handleHG(req, {app, store, send}) {
     const mediaBridge=HGMedia.createMediaBridge({store,send,reply,checkURL:checkMediaURL,byteView,nativeForward:app!=='Quantumult X'});
     if(path.startsWith('/media/'))return await mediaBridge.serve(req);
     if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(HG_ASSETS,path)) {
-      const asset=HG_ASSETS[path],response=reply(200,asset.body,asset.type);
+      // The entry page always revalidates so a script update is picked up at once.
+      // Versioned assets are immutable: the browser serves them without waking the
+      // proxy script at all, which is where nearly all repeat-load cost used to go.
+      const asset=HG_ASSETS[path],entry=path==='/'||path==='/index.html';
+      const versioned=new RegExp('[?&]v='+HG_CONFIG.build+'(?:&|$)').test(req.url);
+      const cache=entry?'no-store':versioned?'public, max-age=31536000, immutable':'no-cache';
+      const etag='"'+HG_CONFIG.build+path+'"';
+      if(!entry&&headers['if-none-match']===etag)return reply(304,'',asset.type,cache);
+      const response=reply(200,asset.body,asset.type,cache);
+      if(!entry)response.headers.ETag=etag;
       if(asset.encoding==='base64')response.body=decodeAsset(asset.body);
       return response;
     }
@@ -94,6 +112,22 @@ function decodeAsset(text){
   return bytes;
 }
 
+function decodeUTF8(bytes){
+  let result='';
+  for(let i=0;i<bytes.length;){
+    const b=bytes[i];
+    if(b<128){result+=String.fromCharCode(b);i++;continue;}
+    const extra=b>=240?3:b>=224?2:b>=192?1:0;
+    if(!extra||i+extra>=bytes.length){result+='�';i++;continue;}
+    let code=b&(extra===3?7:extra===2?15:31),valid=true;
+    for(let j=1;j<=extra;j++){const c=bytes[i+j];if((c&192)!==128){valid=false;break;}code=(code<<6)|(c&63);}
+    if(!valid){result+='�';i++;continue;}
+    i+=extra+1;
+    if(code>65535){code-=65536;result+=String.fromCharCode(55296+(code>>10),56320+(code&1023));}
+    else result+=String.fromCharCode(code);
+  }
+  return result;
+}
 function byteView(value){
   if(value==null)return new Uint8Array(0);
   if(ArrayBuffer.isView(value))return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
