@@ -1,3 +1,4 @@
+import Hls from 'hls.js/dist/hls.light.min.js';
 import {createCoverLoader} from './cover-loader.js';
 import {relevance} from './search-ranking.js';
 import {needsConsent as needs,canBrowse as browse,assertConsent as consent} from './content-access.js';
@@ -398,9 +399,10 @@ async function detail(id,source=active,resume=null){
   nextEpisode.hidden=previousEpisode.hidden=true;
   const controls=el('div',undefined,{className:'playback-controls'}),actions=el('div',undefined,{className:'row'});
   controls.append(previousEpisode,choices,nextEpisode);content.append(controls,actions);tell('');
-  let playbackSeq=0,sessionId=null,advance=()=>{},previous=()=>{},resumeButton;
+  let playbackSeq=0,sessionId=null,advance=()=>{},previous=()=>{},resumeButton,hls=null;
   const release=()=>{if(sessionId){api('playback',{action:'release',id:sessionId}).catch(()=>{});sessionId=null;}};
-  stopPlayback=()=>{++playbackSeq;video.pause();video.removeAttribute('src');video.load();release();};
+  const detach=()=>{if(hls){hls.destroy();hls=null;}video.pause();video.removeAttribute('src');video.load();};
+  stopPlayback=()=>{++playbackSeq;detach();release();};
   video.onerror=async()=>{if(!video.getAttribute('src')||generation!==sequence)return;const id=sessionId;let text=videoError(video.error);if(id){try{const status=await api('playback',{action:'status',id});if(status.errorDetail)text=status.errorDetail.message;}catch{}}if(generation===sequence&&id===sessionId)tell(text+'；可重新选择分集或切换线路。',true);};
   for(const list of data.playlists||[]){content.append(el('h3',list.label||'播放列表'));const episodes=el('div',undefined,{className:'episodes'});content.append(episodes);
     const buttons=[];let cursor=list.next,more,fetchMore;
@@ -414,7 +416,7 @@ async function detail(id,source=active,resume=null){
       document.querySelectorAll('.episodes button.playing').forEach(other=>{other.classList.remove('playing');other.removeAttribute('aria-current');});
       b.classList.add('playing');b.setAttribute('aria-current','true');
       video.onended=null;video.onplaying=null;video.ontimeupdate=null;video.onpause=null;
-      const turn=++playbackSeq;release();video.hidden=true;video.pause();video.removeAttribute('src');video.load();choices.replaceChildren();actions.replaceChildren();tell('正在解析播放地址…');
+      const turn=++playbackSeq;release();video.hidden=true;detach();choices.replaceChildren();actions.replaceChildren();tell('正在解析播放地址…');
       const resolved=await source.call('call',{method:'media.resolvePlayback',params:{mediaId:id,episodeId:ep.id,playlistId:list.id,reason:'play',codecs:media.codecs}});
       if(generation!==sequence||turn!==playbackSeq)return;
       const progressKey='progress.'+source.entry.meta.id+'.'+id+'.'+ep.id;
@@ -434,7 +436,7 @@ async function detail(id,source=active,resume=null){
         choices.append(group);
         const play=async(index=0)=>{
           optionButtons.forEach((option,i)=>option.setAttribute('aria-pressed',String(i===index)));
-          const quality=++qualityTurn,stream=valid[index];release();video.pause();video.removeAttribute('src');video.load();video.hidden=true;hero.hidden=false;actions.replaceChildren();tell('');
+          const quality=++qualityTurn,stream=valid[index];release();detach();video.hidden=true;hero.hidden=false;actions.replaceChildren();tell('');
           if(stream.kind==='page'||stream.kind==='external'){
             const url=externalURL(stream.url),link=el('a','打开来源网页',{href:url,target:'_blank',rel:'noopener noreferrer',className:'primary'});actions.append(link);
             if(stream.kind==='external'){actions.prepend(el('p','此线路需在来源网站或外部应用中播放。'));return;}
@@ -449,7 +451,16 @@ async function detail(id,source=active,resume=null){
           tell('正在准备播放…');const prepared=await preparePlayback(stream,provider.entry,data=>api('playback',data));
           if(quality!==qualityTurn||generation!==sequence||turn!==playbackSeq){if(prepared.id)api('playback',{action:'release',id:prepared.id}).catch(()=>{});return;}
           if(prepared.kind){await present({streams:[prepared]},provider,isResolver);return;}
-          sessionId=prepared.id;hero.hidden=true;video.hidden=false;video.src=prepared.url;
+          sessionId=prepared.id;hero.hidden=true;video.hidden=false;
+          // Safari's native HLS rejects segments served as
+          // application/octet-stream (PPnix IPFS gateways) and never
+          // retries flaky gateways; hls.js over MSE does both, like the
+          // official PPnix player. Fall back to native when MSE is absent.
+          if(stream.format==='hls'&&Hls.isSupported()){
+            hls=new Hls({maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
+            hls.on(Hls.Events.ERROR,(event,data)=>{if(data.fatal&&generation===sequence&&turn===playbackSeq&&quality===qualityTurn)tell('视频解码失败：可能是编码不支持或分片/密钥无效；可重新选择分集或切换线路。',true);});
+            hls.loadSource(prepared.url);hls.attachMedia(video);
+          }else video.src=prepared.url;
           const record=()=>{if(generation!==sequence||turn!==playbackSeq)return;
             const pluginId=source.entry.meta.id;
             watched=[{pluginId,id,title:data.title,cover:data.cover,backdrop:data.backdrop,episodeId:ep.id,playlistId:list.id,label:b.textContent,at:Date.now(),position:Math.floor(video.currentTime||0),duration:Math.floor(video.duration||0)},...watched.filter(r=>r.pluginId!==pluginId||r.id!==id)].slice(0,100);
