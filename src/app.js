@@ -90,7 +90,53 @@ function openSources(){const rows=installed.filter(canBrowse).map(p=>{const b=bu
 function sourceOptions(){const select=$('#sources');select.replaceChildren();for(const p of installed.filter(canBrowse))select.append(el('option',p.meta.name,{value:p.meta.id}));if(active)select.value=active.entry.meta.id;$('#source-label').textContent=active?.entry.meta.name||'选择内容源';}
 async function choose(id,{navigate=true}={}){const turn=++sourceTurn,generation=++sequence;tell('正在加载来源…');const entry=installed.find(x=>x.meta.id===id);if(!entry)throw Error('来源已移除');const next=await load(entry);if(turn!==sourceTurn)return;active=next;entry.status='ready';delete entry.error;write('plugins',installed);write('active',id);savedSearch=null;sourceOptions();if(navigate&&generation===sequence)await show('home');}
 function cover(item,pluginId){return covers.create({...item,cover:item.backdrop||item.cover},installed.find(p=>p.meta.id===pluginId)?.meta.defaultHeaders||{});}
-function renderCards(items,parent,{featured=false,pluginId=active?.entry.meta.id,append=false}={}){
+// Swipe left to reveal a delete action (full swipe deletes at once).
+function swipeable(node,onDelete,label){
+  const wrap=el('div',undefined,{className:'swipe-wrap'});
+  const del=button('删除',()=>onDelete());del.className='swipe-delete';
+  del.setAttribute('aria-label','删除'+label);del.tabIndex=-1;
+  wrap.append(del,node);
+  let startX=0,startY=0,dx=0,dragging=false,open=false,moved=false;
+  const set=x=>{dx=x;node.style.transform=x?'translateX('+x+'px)':'';};
+  node.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    startX=e.clientX;startY=e.clientY;dragging=true;moved=false;
+  });
+  node.addEventListener('pointermove',e=>{
+    if(!dragging)return;
+    const x=e.clientX-startX,y=e.clientY-startY;
+    if(!moved&&Math.abs(x)<8)return;
+    if(!moved&&Math.abs(y)>Math.abs(x)){dragging=false;return;}
+    moved=true;node.setPointerCapture(e.pointerId);
+    set(Math.max(-wrap.clientWidth,Math.min(0,(open?-76:0)+x)));
+  });
+  const end=()=>{
+    if(!dragging)return;dragging=false;
+    if(!moved)return;
+    if(dx<-wrap.clientWidth*0.55){set(-wrap.clientWidth);setTimeout(onDelete,160);return;}
+    open=dx<-38;del.tabIndex=open?0:-1;
+    node.style.transition='transform .18s';set(open?-76:0);
+    setTimeout(()=>node.style.transition='',200);
+  };
+  node.addEventListener('pointerup',end);
+  node.addEventListener('pointercancel',end);
+  node.addEventListener('click',e=>{
+    if(moved){e.preventDefault();e.stopPropagation();moved=false;return;}
+    if(open){e.preventDefault();e.stopPropagation();open=false;del.tabIndex=-1;set(0);}
+  },true);
+  return wrap;
+}
+function clearAllButton(label,onClear){
+  const b=button('清除全部');b.className='clear-all';
+  let armed=false,timer;
+  b.onclick=()=>{
+    if(!armed){armed=true;b.textContent='确认清除'+label+'？';b.classList.add('armed');
+      timer=setTimeout(()=>{armed=false;b.textContent='清除全部';b.classList.remove('armed');},3000);return;}
+    clearTimeout(timer);onClear();
+  };
+  return b;
+}
+function renderCards(items,parent,{featured=false,pluginId=active?.entry.meta.id,append=false,onSwipeDelete=null}={}){
   const grid=(append&&parent.querySelector(':scope > .media-list'))||el('div',undefined,{className:featured?'featured-list':'media-list'});
   for(const item of items){
     const sourceId=item.pluginId||pluginId;
@@ -107,7 +153,7 @@ function renderCards(items,parent,{featured=false,pluginId=active?.entry.meta.id
     if(featured&&item.description)copy.append(el('small',item.description));
     else if(meta)copy.append(el('small',meta));
     if(featured){const chip=el('span',undefined,{className:'play-chip'});chip.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>观看';copy.append(chip);}
-    open.append(image,copy);card.append(open,favoriteButton(item,sourceId));grid.append(card);
+    open.append(image,copy);card.append(open,favoriteButton(item,sourceId));grid.append(onSwipeDelete?swipeable(card,()=>onSwipeDelete(item),'收藏 '+(item.title||item.id)):card);
   }
   if(!grid.parentNode)parent.append(grid);
 }
@@ -117,10 +163,49 @@ function renderFavorites(){
   covers.reset();
   const visible=favorites.filter(f=>canBrowse(installed.find(p=>p.meta.id===f.pluginId)));
   const head=el('div',undefined,{className:'section-head'});head.append(el('h2','我的收藏'));
-  if(visible.length)head.append(el('span',visible.length+' 部',{className:'section-count'}));
+  if(visible.length){head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('收藏',()=>{
+    const old=favorites;favorites=[];write('favorites',favorites);syncFavorites();renderFavorites();
+    notify('已清除全部收藏',()=>{favorites=old;write('favorites',favorites);syncFavorites();renderFavorites();});
+  }));}
   section.replaceChildren(head);
-  if(visible.length)renderCards(visible,section);
+  if(visible.length)renderCards(visible,section,{onSwipeDelete:item=>{
+    const old=favorites;favorites=favorites.filter(f=>!(f.id===item.id&&f.pluginId===item.pluginId));
+    write('favorites',favorites);syncFavorites();renderFavorites();
+    notify('已删除收藏',()=>{favorites=old;write('favorites',favorites);syncFavorites();renderFavorites();});
+  }});
   else section.append(el('p','暂无收藏',{className:'muted empty-box'}));
+}
+function renderHistory(generation=sequence){
+  const section=$('#my-history');if(!section)return;
+  const visible=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
+  const head=el('div',undefined,{className:'section-head'});head.append(el('h2','观看历史'));
+  if(visible.length)head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('观看历史',()=>{
+    const old=watched;watched=[];write('history',watched);renderHistory(generation);
+    notify('已清除全部观看历史',()=>{watched=old;write('history',watched);renderHistory(generation);});
+  }));
+  section.replaceChildren(head);
+  if(!visible.length){section.append(el('p','暂无观看记录',{className:'muted empty-box'}));return;}
+  for(const r of visible){const entry=installed.find(p=>p.meta.id===r.pluginId);
+    const row=button('',async()=>{
+      const source=workers.get(r.pluginId)||await load(entry);
+      if(sequence===generation)await detail(r.id,source,r);
+    });
+    row.className='history-row';
+    row.setAttribute('aria-label',r.title+' · '+r.label+' · '+entry.meta.name);
+    const thumb=el('span',undefined,{className:'history-thumb'});thumb.append(cover(r,r.pluginId));
+    const copy=el('span',undefined,{className:'history-copy'});
+    copy.append(el('strong',r.title),el('small',r.label+' · '+entry.meta.name));
+    if(r.duration>0&&r.position>0){
+      const bar=el('span',undefined,{className:'progress'}),fill=el('i');
+      fill.style.width=Math.min(100,Math.round(r.position/r.duration*100))+'%';
+      bar.append(fill);copy.append(bar);
+    }
+    row.append(thumb,copy,el('span','›',{className:'chevron',ariaHidden:'true'}));
+    section.append(swipeable(row,()=>{
+      const old=watched;watched=watched.filter(x=>x!==r);write('history',watched);renderHistory(generation);
+      notify('已删除观看记录',()=>{watched=old;write('history',watched);renderHistory(generation);});
+    },'观看记录 '+r.title));
+  }
 }
 function updateShell(){
   const names={home:'首页',search:'搜索',plugins:'插件',settings:'我的',detail:'影片详情'};
@@ -141,30 +226,8 @@ async function show(next,{push=true,restore=false}={}){
   if(!restore)window.scrollTo(0,0);
   if(view==='plugins')await pluginPage(generation);
   else if(view==='settings'){
-    const historyHead=el('div',undefined,{className:'section-head'});historyHead.append(el('h2','观看历史'));
-    content.append(el('section',undefined,{id:'my-favorites'}),historyHead);
-    renderFavorites();
-    const visible=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
-    if(visible.length)historyHead.append(el('span',visible.length+' 部',{className:'section-count'}));
-    else content.append(el('p','暂无观看记录',{className:'muted empty-box'}));
-    for(const r of visible){const entry=installed.find(p=>p.meta.id===r.pluginId);
-      const row=button('',async()=>{
-        const source=workers.get(r.pluginId)||await load(entry);
-        if(sequence===generation)await detail(r.id,source,r);
-      });
-      row.className='history-row';
-      row.setAttribute('aria-label',r.title+' · '+r.label+' · '+entry.meta.name);
-      const thumb=el('span',undefined,{className:'history-thumb'});thumb.append(cover(r,r.pluginId));
-      const copy=el('span',undefined,{className:'history-copy'});
-      copy.append(el('strong',r.title),el('small',r.label+' · '+entry.meta.name));
-      if(r.duration>0&&r.position>0){
-        const bar=el('span',undefined,{className:'progress'}),fill=el('i');
-        fill.style.width=Math.min(100,Math.round(r.position/r.duration*100))+'%';
-        bar.append(fill);copy.append(bar);
-      }
-      row.append(thumb,copy,el('span','›',{className:'chevron',ariaHidden:'true'}));
-      content.append(row);
-    }
+    content.append(el('section',undefined,{id:'my-favorites'}),el('section',undefined,{id:'my-history'}));
+    renderFavorites();renderHistory(generation);
     content.append(themeControl(),matureControl());
   }
   else if(view==='search')searchPage(generation);

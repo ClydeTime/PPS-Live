@@ -242,3 +242,11 @@ dialog[open]{animation:sheet-in .22s ease-out}
 @media(max-width:560px){#connection-label{display:none}}
 @media(max-width:360px){:root{--edge:12px}.source-switch{max-width:36vw;padding:7px 10px}.filters{gap:18px}.plugin-button,.plugin-pick{padding:10px}.history-thumb{flex-basis:92px;width:92px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.swipe-wrap{position:relative;overflow:hidden;border-radius:14px}
+.swipe-wrap>.history-row{margin-bottom:0;position:relative;touch-action:pan-y}
+.swipe-wrap:has(>.history-row){margin-bottom:10px}
+.swipe-delete{position:absolute;top:0;right:0;bottom:0;width:76px;background:#c0392b;color:#fff;font-weight:600;border-radius:0}
+.media-list .swipe-wrap{display:flex}
+.media-list .swipe-wrap>.media-card{flex:1;touch-action:pan-y}
+.clear-all{margin-left:auto;color:var(--muted);font-size:13px;padding:4px 2px}
+.clear-all.armed{color:#e0655a;font-weight:600}

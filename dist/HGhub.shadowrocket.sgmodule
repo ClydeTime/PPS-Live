@@ -9,7 +9,7 @@
 DOMAIN,pps.com,DIRECT
 
 [Script]
-hghub = type=http-request, pattern=^https://pps\.com(?::443)?/, requires-body=1, binary-body-mode=1, max-size=8388608, timeout=25, script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=43e4766de37b
+hghub = type=http-request, pattern=^https://pps\.com(?::443)?/, requires-body=1, binary-body-mode=1, max-size=8388608, timeout=25, script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/hghub.min.js?build=7bc47e34e8dc
 
 [MITM]
 hostname = %APPEND% pps.com
