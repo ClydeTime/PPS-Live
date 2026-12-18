@@ -30,6 +30,10 @@ const write=(key,value)=>localStorage.setItem('hg.'+key,JSON.stringify(value));
 let installed=read('plugins',[]),favorites=read('favorites',[]),active=null,view='home',sequence=0;
 let adultEnabled=read('adultEnabled',false)===true;
 let watched=read('history',[]);
+// Resume position lives in its own key per episode; deleting history
+// must clear it too or playback resumes where it left off.
+const progressKeyOf=r=>'progress.'+r.pluginId+'.'+r.id+'.'+r.episodeId;
+const clearProgress=r=>write(progressKeyOf(r),0);
 const needsConsent=e=>needs(e,adultEnabled),canBrowse=e=>browse(e,adultEnabled),assertConsent=e=>consent(e,adultEnabled);
 const workers=new Map();
 let stopPlayback=()=>{};
@@ -180,8 +184,8 @@ function renderHistory(generation=sequence){
   const visible=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
   const head=el('div',undefined,{className:'section-head'});head.append(el('h2','观看历史'));
   if(visible.length)head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('观看历史',()=>{
-    const old=watched;watched=[];write('history',watched);renderHistory(generation);
-    notify('已清除全部观看历史',()=>{watched=old;write('history',watched);renderHistory(generation);});
+    const old=watched;watched=[];write('history',watched);old.forEach(clearProgress);renderHistory(generation);
+    notify('已清除全部观看历史',()=>{watched=old;write('history',watched);old.forEach(r=>write(progressKeyOf(r),r.position||0));renderHistory(generation);});
   }));
   section.replaceChildren(head);
   if(!visible.length){section.append(el('p','暂无观看记录',{className:'muted empty-box'}));return;}
@@ -202,8 +206,8 @@ function renderHistory(generation=sequence){
     }
     row.append(thumb,copy,el('span','›',{className:'chevron',ariaHidden:'true'}));
     section.append(swipeable(row,()=>{
-      const old=watched;watched=watched.filter(x=>x!==r);write('history',watched);renderHistory(generation);
-      notify('已删除观看记录',()=>{watched=old;write('history',watched);renderHistory(generation);});
+      const old=watched;watched=watched.filter(x=>x!==r);write('history',watched);clearProgress(r);renderHistory(generation);
+      notify('已删除观看记录',()=>{watched=old;write('history',watched);write(progressKeyOf(r),r.position||0);renderHistory(generation);});
     },'观看记录 '+r.title));
   }
 }
