@@ -155,9 +155,21 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
         if(bytes.length===32)bytes=bytes.slice(0,16);
         if(bytes.length!==16)throw Error('媒体密钥长度异常：'+bytes.length+' 字节');
       }
+      // Some gateways ignore Range and return the whole segment (PPnix
+      // IPFS: 2.9 MB for a 448 KB chunk request). Slice the requested
+      // range here so the script response stays under the ~1 MB cap.
+      let outStatus=status,contentRange=response.headers['content-range'];
+      const rangeMatch=type==='segment'&&status===200&&/^bytes=(\d+)-(\d*)$/.exec(client.range||'');
+      if(rangeMatch){
+        const start=Number(rangeMatch[1]),end=rangeMatch[2]?Math.min(Number(rangeMatch[2]),bytes.length-1):bytes.length-1;
+        if(start>=bytes.length)return {status:416,headers:{'Content-Range':'bytes */'+bytes.length},body:''};
+        contentRange='bytes '+start+'-'+end+'/'+bytes.length;
+        bytes=bytes.slice(start,end+1);outStatus=206;
+      }
       const upstreamType=response.headers['content-type']||'application/octet-stream';
-      const out=reply(status,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType);
-      for(const k of ['content-range','accept-ranges'])if(response.headers[k])out.headers[k]=response.headers[k];
+      const out=reply(outStatus,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType);
+      if(contentRange)out.headers['content-range']=contentRange;
+      if(response.headers['accept-ranges'])out.headers['accept-ranges']=response.headers['accept-ranges'];
       if(req.method==='HEAD'&&/^\d+$/.test(response.headers['content-length']||''))out.headers['content-length']=response.headers['content-length'];
       out.body=req.method==='HEAD'?'':bytes;return out;
     }catch(e){

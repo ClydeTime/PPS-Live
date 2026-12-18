@@ -93,3 +93,14 @@ test('echo-host HLS segment fetch retries through flaky gateways',async()=>{
  assert.equal(tries,3);assert.equal(part.status,200);assert.equal(part.headers['Content-Type'],'video/mp2t');
  assert.deepEqual(Array.from(part.body),[0x47,9]);
 });
+test('ranged segment slices a full-body upstream response',async()=>{
+ const bridge=host(async r=>r.url.endsWith('.ts')
+   ?{status:200,headers:{},body:Uint8Array.from({length:1000},(_,i)=>i%256)}
+   :{status:200,headers:{},body:'#EXTM3U\nhttps://cdn.example/part.ts\n'});
+ bridge.manage({action:'create',id,stream});
+ const manifest=await bridge.serve({url:'https://pps.com/media/'+id+'/root',method:'GET',headers:{}});
+ const path=manifest.body.split('\n')[1];
+ const part=await bridge.serve({url:'https://pps.com'+path,method:'GET',headers:{Range:'bytes=100-299'}});
+ assert.equal(part.status,206);assert.equal(part.headers['content-range'],'bytes 100-299/1000');
+ assert.equal(part.body.length,200);assert.equal(part.body[0],100);
+});
