@@ -185,36 +185,50 @@ function renderCards(items,parent,{featured=false,pluginId=active?.entry.meta.id
   }
   if(!grid.parentNode)parent.append(grid);
 }
-function renderFavorites(limit=20){
+function listFilter(placeholder,value,onChange){
+  const input=el('input',undefined,{type:'search',placeholder,value,className:'list-filter',ariaLabel:placeholder});
+  let timer;
+  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+    const at=input.selectionStart;onChange(input.value.trim());
+    const next=document.querySelector('.list-filter[aria-label="'+placeholder+'"]');
+    if(next){next.focus();next.setSelectionRange(at,at);}
+  },250);};
+  return input;
+}
+function renderFavorites(limit=20,query=''){
   const section=$('#my-favorites');
   if(!section)return;
   covers.reset();
-  const visible=favorites.filter(f=>canBrowse(installed.find(p=>p.meta.id===f.pluginId)));
+  const all=favorites.filter(f=>canBrowse(installed.find(p=>p.meta.id===f.pluginId)));
+  const visible=query?all.filter(f=>(f.title||'').toLowerCase().includes(query.toLowerCase())):all;
   const head=el('div',undefined,{className:'section-head'});head.append(el('h2','我的收藏'));
   if(visible.length){head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('收藏',()=>{
     const old=favorites;favorites=[];write('favorites',favorites);syncFavorites();renderFavorites();
     notify('已清除全部收藏',()=>{favorites=old;write('favorites',favorites);syncFavorites();renderFavorites();});
   }));}
   section.replaceChildren(head);
+  if(all.length>8)section.append(listFilter('筛选收藏',query,q=>renderFavorites(20,q)));
   if(visible.length){renderCards(visible.slice(0,limit),section,{onSwipeDelete:item=>{
     const old=favorites;favorites=favorites.filter(f=>!(f.id===item.id&&f.pluginId===item.pluginId));
     write('favorites',favorites);syncFavorites();renderFavorites();
     notify('已删除收藏',()=>{favorites=old;write('favorites',favorites);syncFavorites();renderFavorites(limit);});
   }});
-    if(visible.length>limit){const more=button('加载更多收藏（'+(visible.length-limit)+' 部）',()=>renderFavorites(limit+20));more.className='more-button';section.append(more);}
+    if(visible.length>limit){const more=button('加载更多收藏（'+(visible.length-limit)+' 部）',()=>renderFavorites(limit+20,query));more.className='more-button';section.append(more);}
   }
-  else section.append(el('p','暂无收藏',{className:'muted empty-box'}));
+  else section.append(el('p',query?'没有匹配的收藏':'暂无收藏',{className:'muted empty-box'}));
 }
-function renderHistory(generation=sequence,limit=20){
+function renderHistory(generation=sequence,limit=20,query=''){
   const section=$('#my-history');if(!section)return;
-  const visible=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
+  const all=watched.filter(r=>canBrowse(installed.find(p=>p.meta.id===r.pluginId)));
+  const visible=query?all.filter(r=>(r.title||'').toLowerCase().includes(query.toLowerCase())):all;
   const head=el('div',undefined,{className:'section-head'});head.append(el('h2','观看历史'));
   if(visible.length)head.append(el('span',visible.length+' 部',{className:'section-count'}),clearAllButton('观看历史',()=>{
     const old=watched,saved=sweepProgress();watched=[];write('history',watched);renderHistory(generation);
     notify('已清除全部观看历史',()=>{watched=old;write('history',watched);saved.forEach(([k,v])=>localStorage.setItem(k,v));renderHistory(generation);});
   }));
   section.replaceChildren(head);
-  if(!visible.length){section.append(el('p','暂无观看记录',{className:'muted empty-box'}));return;}
+  if(all.length>8)section.append(listFilter('筛选观看记录',query,q=>renderHistory(generation,20,q)));
+  if(!visible.length){section.append(el('p',query?'没有匹配的记录':'暂无观看记录',{className:'muted empty-box'}));return;}
   for(const r of visible.slice(0,limit)){const entry=installed.find(p=>p.meta.id===r.pluginId);
     const row=button('',async()=>{
       const source=workers.get(r.pluginId)||await load(entry);
@@ -236,7 +250,7 @@ function renderHistory(generation=sequence,limit=20){
       notify('已删除观看记录',()=>{watched=old;write('history',watched);write(progressKeyOf(r),r.position||0);renderHistory(generation);});
     },'观看记录 '+r.title));
   }
-  if(visible.length>limit){const more=button('加载更多记录（'+(visible.length-limit)+' 部）',()=>renderHistory(generation,limit+20));more.className='more-button';section.append(more);}
+  if(visible.length>limit){const more=button('加载更多记录（'+(visible.length-limit)+' 部）',()=>renderHistory(generation,limit+20,query));more.className='more-button';section.append(more);}
 }
 function updateShell(){
   const names={home:'首页',search:'搜索',plugins:'插件',settings:'我的',detail:'影片详情'};
@@ -549,7 +563,11 @@ async function detail(id,source=active,resume=null){
       }
       buttons.forEach((b,i)=>b.hidden=i<rangeStart||i>=rangeStart+size);
     };
-    const add=items=>{for(const ep of items){const b=button(ep.label||ep.title||String(ep.index),async()=>{
+    const add=items=>{for(const ep of items){
+      const rawLabel=ep.label||ep.title||String(ep.index);
+      const dateLabel=/^(?:第)?(\d{4})(\d{2})(\d{2})(?:期)?$/.exec(rawLabel);
+      const label=dateLabel?Number(dateLabel[2])+'月'+Number(dateLabel[3])+'日':rawLabel;
+      const b=button(label,async()=>{
       const index=buttons.indexOf(b);
       const next=()=>buttons.slice(index+1).find(candidate=>!candidate.disabled);
       const before=buttons.slice(0,index).reverse().find(candidate=>!candidate.disabled);
@@ -773,7 +791,7 @@ async function detail(id,source=active,resume=null){
         video.onpause=()=>saveProgress(true);
         await play(0);
       };await present(resolved,source);
-    });if(ep.locked){b.disabled=true;b.title=ep.lockReason||'不可播放';}buttons.push(b);episodes.append(b);if(resume?.playlistId===list.id&&resume.episodeId===ep.id)resumeButton=b;}renderRanges();};add(list.episodes||[]);
+    });b.title=rawLabel;if(ep.locked){b.disabled=true;b.title=ep.lockReason||'不可播放';}buttons.push(b);episodes.append(b);if(resume?.playlistId===list.id&&resume.episodeId===ep.id)resumeButton=b;}renderRanges();};add(list.episodes||[]);
     if(cursor&&source.methods.includes('media.listEpisodes')){let pending;fetchMore=()=>pending??=(async()=>{const page=await source.call('call',{method:'media.listEpisodes',params:{mediaId:id,playlistId:list.id,cursor,limit:50}});if(generation!==sequence)return;add(page.items||[]);cursor=page.next!==cursor?page.next:null;if(!cursor)more.remove();})().finally(()=>pending=null);more=button('更多分集',fetchMore);more.classList.add('more-button');content.append(more);
       if(resume?.playlistId===list.id)for(let pages=0;!resumeButton&&cursor&&pages<20&&generation===sequence;pages++)await fetchMore();
     }else cursor=null;

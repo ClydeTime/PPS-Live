@@ -78,7 +78,7 @@ export function createCoverLoader(fetchResource){
       const failed=e=>{if(current()){node.title='封面加载失败：'+e.message;node.dataset.coverError=e.message;}};
       const display=(url,onError)=>{
         const img=new Image();img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';
-        img.onload=()=>{if(current()){node.replaceChildren(img);node.classList.add('cover-ready');delete node.dataset.coverError;}};
+        img.onload=()=>{if(current()){if(img.naturalWidth&&img.naturalWidth<img.naturalHeight)node.classList.add('portrait');node.replaceChildren(img);node.classList.add('cover-ready');delete node.dataset.coverError;}};
         img.onerror=onError;img.src=url;
       };
       const bridge=()=>{
