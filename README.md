@@ -19,7 +19,7 @@
 
 1. 开启所用代理软件的脚本或重写功能，以及 HTTPS 解密（MITM）。安装该软件生成的 CA 证书，并在 iOS「设置 → 通用 → 关于本机 → 证书信任设置」中信任。
 2. Quantumult X 用户还需在 `[filter_local]` 的兜底规则前添加 `host, pps.com, direct`，并保留入口域名的 Fake IP 处理。
-3. 连接代理后，在 Safari 或 Chrome 打开 `https://pps.com`。进入「插件 → 添加订阅 / 插件」，输入自己的订阅地址，勾选并安装信任的内容源。
+3. 连接代理后，在 Safari 或 Chrome 打开 `https://pps.com`。进入「插件 → 添加订阅 / 插件」，输入订阅地址（本项目维护的订阅：`https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/subscribe/manifest.json`，见 [subscribe/](subscribe/README.md)），勾选并安装信任的内容源。
 
 ## 使用
 

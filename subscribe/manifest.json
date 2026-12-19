@@ -1,0 +1,48 @@
+{
+  "name": "PPS Live 订阅",
+  "description": "PPS Live 维护的 HPP 插件订阅，源自 WEP-56/HGhub-Plugin 并持续优化；已移除失效的创享影视与快看影院，PPnix 默认中文站。",
+  "plugins": [
+    {
+      "id": "local.kanju",
+      "name": "看剧AI",
+      "version": "0.1.2",
+      "url": "kanju.js",
+      "description": "公开片库、搜索、详情与正常游客播放"
+    },
+    {
+      "id": "huangguo",
+      "name": "黄果短剧",
+      "version": "1.1.0",
+      "url": "huangguo.js",
+      "description": "首页、分类、榜单、搜索、详情、HLS 播放与图文；封面走站点公开的 AES-CBC 图床协议。"
+    },
+    {
+      "id": "local.ppnix",
+      "name": "PPnix",
+      "version": "0.2.0",
+      "url": "ppnix.js",
+      "description": "默认中文站（ppnix.com/cn），支持电影和剧集分类、搜索、详情与播放。"
+    },
+    {
+      "id": "local.kanmovie",
+      "name": "西瓜影视",
+      "version": "0.1.1",
+      "url": "kanmovie.js",
+      "description": "支持首页、搜索、详情与多线路播放。"
+    },
+    {
+      "id": "local.pianku",
+      "name": "片库",
+      "version": "0.1.0",
+      "url": "pianku.js",
+      "description": "支持首页、分类、搜索、详情与多线路播放；部分影片的上游线路本身失效。"
+    },
+    {
+      "id": "local.dapian",
+      "name": "大片网",
+      "version": "0.1.0",
+      "url": "dapian.js",
+      "description": "支持首页、分类、搜索、详情与多线路播放。"
+    }
+  ]
+}
