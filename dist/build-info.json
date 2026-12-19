@@ -1,14 +1,14 @@
 {
-  "version": "0.9.4",
-  "build": "193f1b19f8b1",
+  "version": "0.9.5",
+  "build": "77fe92904cde",
   "host": "pps.com",
   "remoteScripts": true,
-  "scriptBytes": 311120,
+  "scriptBytes": 311334,
   "artifacts": {
     "pps.js": {
-      "sourceBytes": 572404,
+      "sourceBytes": 572916,
       "minFile": "pps.min.js",
-      "minBytes": 311120
+      "minBytes": 311334
     },
     "pps-media.js": {
       "sourceBytes": 44825,

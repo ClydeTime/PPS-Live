@@ -558,10 +558,10 @@ async function detail(id,source=active,resume=null){
         const applySubtitles=async()=>{
           clearSubtitles();
           if(subtitleChoice<0||!subtitles[subtitleChoice])return;
-          const sub=subtitles[subtitleChoice];
+          const sub=subtitles[subtitleChoice],qualityAtStart=qualityTurn;
           try{
-            const {text}=await downloadText(sub.url,2097152);
-            if(generation!==sequence||turn!==playbackSeq)return;
+            const {text}=await downloadTextCached(sub.url);
+            if(generation!==sequence||turn!==playbackSeq||qualityAtStart!==qualityTurn)return;
             const vtt=isVtt(text)?text:srtToVtt(text);
             const url=URL.createObjectURL(new Blob([vtt],{type:'text/vtt'}));
             subtitleUrls.push(url);
@@ -725,8 +725,8 @@ async function detail(id,source=active,resume=null){
           video.onended=()=>{write(progressKey,0);run(advance);};
           video.onloadedmetadata=()=>{const t=read(progressKey,0);if(t>0&&t<video.duration-5)video.currentTime=t;};tell('');applySubtitles();
           if(danmakuUrl){danmaku.setEnabled(read('danmakuOn',true));
-            downloadText(danmakuUrl,2097152).then(({text})=>{
-              if(generation!==sequence||turn!==playbackSeq)return;
+            downloadTextCached(danmakuUrl).then(({text})=>{
+              if(generation!==sequence||turn!==playbackSeq||quality!==qualityTurn)return;
               danmaku.load(parseDanmaku(text));danmaku.start();
             }).catch(()=>{});}
           try{await video.play();}catch(e){if(e.name==='NotAllowedError')tell('地址已就绪，点击播放器开始播放');else if(e.name!=='AbortError'&&!video.error)tell(e.message,true);}
@@ -775,6 +775,20 @@ async function downloadText(url,maxBytes=2097152){
     if(response.status<200||response.status>=300)throw Error('下载失败 HTTP '+response.status);
     return {text:response.data,url:target};
   }
+}
+// Subtitle and danmaku files are immutable per episode, but switching
+// playback line re-runs play() and would re-download both through the
+// proxy bridge every time. Cache the promise (dedupes concurrent calls
+// too), keep only the most recent few, and never cache a failure.
+// Subscriptions and plugins deliberately bypass this: they must be fresh.
+const textCache=new Map();
+function downloadTextCached(url){
+  const hit=textCache.get(url);
+  if(hit){textCache.delete(url);textCache.set(url,hit);return hit;}
+  const pending=downloadText(url,2097152).catch(error=>{textCache.delete(url);throw error;});
+  textCache.set(url,pending);
+  while(textCache.size>6)textCache.delete(textCache.keys().next().value);
+  return pending;
 }
 async function importURL(url){
   const source=httpsURL(url.trim());tell('正在读取订阅或插件…');const result=await downloadText(source);
