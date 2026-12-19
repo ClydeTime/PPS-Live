@@ -588,45 +588,83 @@ async function detail(id,source=active,resume=null){
                 const cid=/\/ipfs\/([a-z0-9]+)/i.exec(decodeURIComponent(context.url));
                 const sources=cid?['https://ipfs.filebase.io/ipfs/'+cid[1],
                   'https://gateway.pinata.cloud/ipfs/'+cid[1],context.url]:[context.url];
-                let aborted=false,controller=null;
-                this.abort=()=>{aborted=true;if(controller)controller.abort();};
+                let aborted=false;const controllers=new Set();
+                this.abort=()=>{aborted=true;for(const c of controllers)c.abort();};
                 const stats={trequest:performance.now(),tfirst:0,tload:0,loaded:0,total:0};
-                const step=async()=>{
-                  const parts=[];let offset=start,total=end>start?end:0,source=0,failures=0;
-                  while(!aborted){
-                    const want=total?Math.min(chunk,total-offset):chunk;
-                    let res,buf;
+                // Direct gateway chunks can be large (no proxy body cap);
+                // bridge chunks stay under the script's ~1 MB cap.
+                const chunkFor=source=>source<sources.length-1||!cid?1048576:458752;
+                const fetchChunk=async(offset,want,state)=>{
+                  for(let failures=0;;){
+                    const source=state.source;
+                    const controller=new AbortController();controllers.add(controller);
+                    const timer=setTimeout(()=>controller.abort(),9000);
                     try{
-                      controller=new AbortController();
-                      const timer=setTimeout(()=>controller.abort(),9000);
-                      try{
-                        res=await fetch(sources[source],{headers:{Range:'bytes='+offset+'-'+(offset+want-1)},signal:controller.signal});
-                        if(!res.ok&&res.status!==206)throw Error('HTTP '+res.status);
-                        buf=new Uint8Array(await res.arrayBuffer());
-                      }finally{clearTimeout(timer);}
+                      const res=await fetch(sources[source],{headers:{Range:'bytes='+offset+'-'+(offset+want-1)},signal:controller.signal});
+                      if(!res.ok&&res.status!==206)throw Error('HTTP '+res.status);
+                      const buf=new Uint8Array(await res.arrayBuffer());
+                      if(!stats.tfirst)stats.tfirst=performance.now();
+                      // Remember the gateway that answered first; later
+                      // segments (and seeks) start there instead of
+                      // re-probing a slow gateway every time.
+                      if(cid)window.__ppsGateway=source;
+                      return {buf,total:Number(/\/(\d+)$/.exec(res.headers.get('content-range')||'')?.[1])||0,whole:res.status===200};
                     }catch(error){
-                      if(aborted)return;
+                      if(aborted)throw error;
                       if(++failures>sources.length*2)throw error;
-                      source=(source+1)%sources.length;continue;
+                      state.source=(state.source+1)%sources.length;
+                    }finally{clearTimeout(timer);controllers.delete(controller);}
+                  }
+                };
+                const step=async()=>{
+                  const state={source:cid&&window.__ppsGateway<sources.length?window.__ppsGateway:0};
+                  let total=end>start?end:0;
+                  // First chunk reveals the segment size; remaining chunks
+                  // then download in parallel so a seek does not wait for
+                  // a whole segment fetched one 448 KB piece at a time.
+                  const firstWant=total?Math.min(chunkFor(state.source),total-start):chunkFor(state.source);
+                  const first=await fetchChunk(start,firstWant,state);
+                  if(aborted)return;
+                  if(first.whole||!first.buf.length){stats.loaded=first.buf.length;stats.tload=performance.now();stats.total=stats.loaded;callbacks.onSuccess({url:context.url,data:first.buf},stats,context,null);return;}
+                  if(!total&&first.total)total=start+first.total;
+                  const parts=new Map([[start,first.buf]]);stats.loaded=first.buf.length;
+                  let offset=start+first.buf.length;
+                  if(total&&offset<total){
+                    const jobs=[];
+                    while(offset<total){
+                      const want=Math.min(chunkFor(state.source),total-offset),at=offset;
+                      jobs.push({at,want});offset+=want;
                     }
-                    failures=0;
-                    if(!stats.tfirst)stats.tfirst=performance.now();
-                    parts.push(buf);offset+=buf.length;stats.loaded+=buf.length;
-                    const range=/\/(\d+)$/.exec(res.headers.get('content-range')||'');
-                    if(range&&!total)total=start+Number(range[1]);
-                    if(res.status===200||!buf.length||(total&&offset>=total))break;
-                    if(!total&&buf.length<want)break;
+                    let next=0;
+                    const worker=async()=>{
+                      while(next<jobs.length&&!aborted){
+                        const job=jobs[next++];
+                        const part=await fetchChunk(job.at,job.want,state);
+                        parts.set(job.at,part.buf);stats.loaded+=part.buf.length;
+                      }
+                    };
+                    await Promise.all([worker(),worker(),worker()]);
+                  }else if(!total){
+                    // Unknown size and a full first chunk: keep pulling
+                    // sequentially until a short read ends the segment.
+                    let last=first.buf.length;
+                    while(!aborted&&last>=firstWant){
+                      const part=await fetchChunk(offset,chunkFor(state.source),state);
+                      if(!part.buf.length)break;
+                      parts.set(offset,part.buf);stats.loaded+=part.buf.length;offset+=part.buf.length;last=part.buf.length;
+                      if(part.whole)break;
+                    }
                   }
                   if(aborted)return;
                   const data=new Uint8Array(stats.loaded);let at=0;
-                  for(const part of parts){data.set(part,at);at+=part.length;}
+                  for(const key of [...parts.keys()].sort((a,b)=>a-b)){const part=parts.get(key);data.set(part,at);at+=part.length;}
                   stats.tload=performance.now();stats.total=stats.loaded;
                   callbacks.onSuccess({url:context.url,data},stats,context,null);
                 };
                 step().catch(error=>{if(!aborted)callbacks.onError({code:0,text:String(error&&error.message||error)},context,null,stats);});
               }
             }
-            hls=new Hls({enableWorker:false,fLoader:ChunkLoader,maxBufferLength:30,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
+            hls=new Hls({enableWorker:false,fLoader:ChunkLoader,maxBufferLength:30,backBufferLength:30,startFragPrefetch:true,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:4,levelLoadingMaxRetry:4});
             hls.on(Hls.Events.ERROR,(event,data)=>{if(data.fatal&&generation===sequence&&turn===playbackSeq&&quality===qualityTurn)tell('视频解码失败（'+data.details+'）：可重新选择分集或切换线路。',true);});
             hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(prepared.url));
             hls.attachMedia(video);
