@@ -49,5 +49,12 @@ export function createDanmaku(layer,video){
     setEnabled(value){enabled=value;layer.hidden=!value;if(!value)clear();
       else{lastTime=video.currentTime||0;index=items.findIndex(d=>d.time>lastTime);if(index<0)index=items.length;}},
     syncPause(){for(const el of layer.children)for(const a of el.getAnimations())video.paused?a.pause():a.play();},
+    // Layer width changed (pseudo-fullscreen toggle): in-flight items
+    // animate over the old width, so drop them and re-emit the last
+    // two seconds at the new width.
+    refresh(){if(!enabled||!items.length)return;clear();
+      const now=video.currentTime||0;lastTime=now;
+      index=items.findIndex(d=>d.time>now-2);if(index<0)index=items.length;
+      tick();},
   };
 }
