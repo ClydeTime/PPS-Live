@@ -564,14 +564,16 @@ async function detail(id,source=active,resume=null){
             if(track.track)track.track.mode='showing';
           }catch{/* subtitles are optional; playback continues */}
         };
-        if(subtitles.length){
-          const subGroup=el('div',undefined,{className:'quality-options subtitle-options',role:'group',ariaLabel:'字幕'});
-          const subButtons=[{label:'无字幕',index:-1},...subtitles.map((sub,i)=>({label:sub.label||sub.language||'字幕 '+(i+1),index:i}))].map(({label,index})=>{
-            const option=button(label,()=>{subtitleChoice=index;subButtons.forEach(o=>o.setAttribute('aria-pressed',String(o===option)));applySubtitles();});
-            option.className='quality-option';option.setAttribute('aria-pressed',String(index===subtitleChoice));
-            subGroup.append(option);return option;
-          });
-          choices.append(subGroup);
+        {
+          const subRow=el('div',undefined,{className:'subtitle-row'});
+          const select=el('select',undefined,{ariaLabel:'字幕',className:'subtitle-select'});
+          select.append(el('option',subtitles.length?'无字幕':'无可用字幕',{value:'-1'}));
+          subtitles.forEach((sub,i)=>select.append(el('option',sub.label||sub.language||'字幕 '+(i+1),{value:String(i)})));
+          select.value=String(subtitleChoice);
+          select.disabled=!subtitles.length;
+          select.onchange=()=>{subtitleChoice=Number(select.value);applySubtitles();};
+          subRow.append(el('span','字幕',{className:'subtitle-label'}),select);
+          choices.append(subRow);
         }
         const play=async(index=0)=>{
           optionButtons.forEach((option,i)=>option.setAttribute('aria-pressed',String(i===index)));
@@ -843,7 +845,9 @@ async function pluginPage(generation){
   const file=el('input',undefined,{type:'file',accept:'.js,text/javascript',ariaLabel:'选择 HPP 插件'});file.onchange=()=>run(async()=>{trusted();const f=file.files[0];if(f){closeSheet();await install(await f.text());}});panel.append(file);
   const url=el('input',undefined,{type:'url',placeholder:'HTTPS 插件或 manifest.json 订阅地址',ariaLabel:'插件或订阅地址'}),row=el('div',undefined,{className:'row'});
   row.append(url,button('从网址导入',async()=>{trusted();closeSheet();await importURL(url.value);}));panel.append(row);
-  const code=el('textarea',undefined,{placeholder:'粘贴单文件 HPP 插件代码',ariaLabel:'插件代码'});panel.append(code,button('安装粘贴代码',async()=>{trusted();closeSheet();await install(code.value);}),button('安装公开测试片源',async()=>{closeSheet();await install(await(await fetch('/demo.js?v='+BUILD)).text());},true));
+  const code=el('textarea',undefined,{placeholder:'粘贴单文件 HPP 插件代码',ariaLabel:'插件代码'});const installRow=el('div',undefined,{className:'row install-row'});
+  installRow.append(button('安装粘贴代码',async()=>{trusted();closeSheet();await install(code.value);}),button('安装公开测试片源',async()=>{closeSheet();await install(await(await fetch('/demo.js?v='+BUILD)).text());},true));
+  panel.append(code,installRow);
   const openImport=button('＋ 添加订阅 / 插件',()=>showSheet('添加内容源',[panel]),true);openImport.id='import-open';content.append(openImport);
   const subs=el('section',undefined,{className:'content-section'});
   const subsHead=el('div',undefined,{className:'section-head'});subsHead.append(el('h2','订阅'));subs.append(subsHead);
