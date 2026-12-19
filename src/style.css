@@ -254,3 +254,5 @@ dialog[open]{animation:sheet-in .22s ease-out}
 .swipe-wrap>.history-row:active{transform:none}
 .swipe-wrap{background:#c0392b}
 .swipe-delete{border:0}
+
+video::cue{font-size:15px;background:rgba(0,0,0,.65);color:#fff}

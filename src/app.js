@@ -23,6 +23,7 @@ import {relevance} from './search-ranking.js';
 import {needsConsent as needs,canBrowse as browse,assertConsent as consent} from './content-access.js';
 import {preparePlayback,streamIssue,videoError,matchingResolvers,resolverHeaders,externalURL} from './playback.js';
 import {httpsURL,parseManifest,compareVersions,checkIdentity,importBatch} from './subscriptions.js';
+import {srtToVtt,isVtt,defaultSubtitleIndex} from './subtitles.js';
 const TOKEN=__HG_TOKEN__,BUILD=__HG_BUILD__;
 const $=s=>document.querySelector(s),content=$('#content'),message=$('#message');
 const read=(key,fallback)=>JSON.parse(localStorage.getItem('hg.'+key)||JSON.stringify(fallback));
@@ -509,7 +510,9 @@ async function detail(id,source=active,resume=null){
   controls.append(previousEpisode,choices,nextEpisode);content.append(controls,actions);tell('');
   let playbackSeq=0,sessionId=null,advance=()=>{},previous=()=>{},resumeButton,hls=null;
   const release=()=>{if(sessionId){api('playback',{action:'release',id:sessionId}).catch(()=>{});sessionId=null;}};
-  const detach=()=>{if(hls){hls.destroy();hls=null;}video.pause();video.removeAttribute('src');video.load();};
+  let subtitleUrls=[];
+  const clearSubtitles=()=>{for(const url of subtitleUrls)URL.revokeObjectURL(url);subtitleUrls=[];video.querySelectorAll('track').forEach(t=>t.remove());};
+  const detach=()=>{if(hls){hls.destroy();hls=null;}clearSubtitles();video.pause();video.removeAttribute('src');video.load();};
   stopPlayback=()=>{++playbackSeq;detach();release();};
   video.onerror=async()=>{if(!video.getAttribute('src')||generation!==sequence)return;const id=sessionId;let text=videoError(video.error);if(id){try{const status=await api('playback',{action:'status',id});if(status.errorDetail)text=status.errorDetail.message;}catch{}}if(generation===sequence&&id===sessionId)tell(text+'；可重新选择分集或切换线路。',true);};
   for(const list of data.playlists||[]){content.append(el('h3',list.label||'播放列表'));const episodes=el('div',undefined,{className:'episodes'});content.append(episodes);
@@ -529,7 +532,8 @@ async function detail(id,source=active,resume=null){
       if(generation!==sequence||turn!==playbackSeq)return;
       const progressKey='progress.'+source.entry.meta.id+'.'+id+'.'+ep.id;
       let qualityTurn=0;
-      const present=async(info,provider,isResolver=false)=>{
+      const present=async(info,provider,isResolver=false,inheritedSubtitles)=>{
+        const subtitles=(info.subtitles?.length?info.subtitles:inheritedSubtitles)||[];
         if(generation!==sequence||turn!==playbackSeq)return;
         const candidates=(info.streams||[]).map(stream=>({stream,issue:isResolver&&stream.kind==='page'?'解析器不能继续返回网页':streamIssue(stream,provider.entry.meta.defaultHeaders,media.formats)}));
         const valid=candidates.filter(c=>!c.issue).map(c=>c.stream);
@@ -542,6 +546,33 @@ async function detail(id,source=active,resume=null){
           group.append(option);return option;
         });
         choices.append(group);
+        // Subtitles: fetched through the bridge (sources send no CORS
+        // headers), SRT converted to WebVTT for the <track> element.
+        let subtitleChoice=defaultSubtitleIndex(subtitles);
+        const applySubtitles=async()=>{
+          clearSubtitles();
+          if(subtitleChoice<0||!subtitles[subtitleChoice])return;
+          const sub=subtitles[subtitleChoice];
+          try{
+            const {text}=await downloadText(sub.url,2097152);
+            if(generation!==sequence||turn!==playbackSeq)return;
+            const vtt=isVtt(text)?text:srtToVtt(text);
+            const url=URL.createObjectURL(new Blob([vtt],{type:'text/vtt'}));
+            subtitleUrls.push(url);
+            const track=el('track',undefined,{kind:'subtitles',label:sub.label||sub.language||'字幕',srclang:sub.language||'zh-Hans',src:url,default:true});
+            video.append(track);
+            if(track.track)track.track.mode='showing';
+          }catch{/* subtitles are optional; playback continues */}
+        };
+        if(subtitles.length){
+          const subGroup=el('div',undefined,{className:'quality-options subtitle-options',role:'group',ariaLabel:'字幕'});
+          const subButtons=[{label:'无字幕',index:-1},...subtitles.map((sub,i)=>({label:sub.label||sub.language||'字幕 '+(i+1),index:i}))].map(({label,index})=>{
+            const option=button(label,()=>{subtitleChoice=index;subButtons.forEach(o=>o.setAttribute('aria-pressed',String(o===option)));applySubtitles();});
+            option.className='quality-option';option.setAttribute('aria-pressed',String(index===subtitleChoice));
+            subGroup.append(option);return option;
+          });
+          choices.append(subGroup);
+        }
         const play=async(index=0)=>{
           optionButtons.forEach((option,i)=>option.setAttribute('aria-pressed',String(i===index)));
           const quality=++qualityTurn,stream=valid[index];release();detach();video.hidden=true;hero.hidden=false;actions.replaceChildren();tell('');
@@ -553,12 +584,12 @@ async function detail(id,source=active,resume=null){
             for(const entry of resolvers)actions.append(button('使用 '+entry.meta.name,async()=>{
               const resolver=await load(entry);if(generation!==sequence||turn!==playbackSeq||quality!==qualityTurn)return;
               const result=await resolver.call('call',{method:'resolver.resolve',params:{url,headers:resolverHeaders(provider.entry.meta.defaultHeaders,stream.headers),reason:'play',codecs:media.codecs}});
-              if(generation===sequence&&turn===playbackSeq&&quality===qualityTurn)await present(result,resolver,true);
+              if(generation===sequence&&turn===playbackSeq&&quality===qualityTurn)await present(result,resolver,true,subtitles);
             }));return;
           }
           tell('正在准备播放…');const prepared=await preparePlayback(stream,provider.entry,data=>api('playback',data));
           if(quality!==qualityTurn||generation!==sequence||turn!==playbackSeq){if(prepared.id)api('playback',{action:'release',id:prepared.id}).catch(()=>{});return;}
-          if(prepared.kind){await present({streams:[prepared]},provider,isResolver);return;}
+          if(prepared.kind){await present({streams:[prepared]},provider,isResolver,subtitles);return;}
           sessionId=prepared.id;hero.hidden=true;video.hidden=false;
           // Safari's native HLS rejects segments served as
           // application/octet-stream (PPnix IPFS gateways) and never
@@ -676,7 +707,7 @@ async function detail(id,source=active,resume=null){
           };
           video.onplaying=record;
           video.onended=()=>{write(progressKey,0);run(advance);};
-          video.onloadedmetadata=()=>{const t=read(progressKey,0);if(t>0&&t<video.duration-5)video.currentTime=t;};tell('');
+          video.onloadedmetadata=()=>{const t=read(progressKey,0);if(t>0&&t<video.duration-5)video.currentTime=t;};tell('');applySubtitles();
           try{await video.play();}catch(e){if(e.name==='NotAllowedError')tell('地址已就绪，点击播放器开始播放');else if(e.name!=='AbortError'&&!video.error)tell(e.message,true);}
         };
         let lastProgressWrite=0;

@@ -1,6 +1,9 @@
 # 验证记录
 
-## 0.7.1 – 0.9.0 真机反馈修复与负载优化（2026-12-18 – 19）
+## 0.7.1 – 0.9.2 真机反馈修复与负载优化（2026-12-18 – 19）
+
+- 0.9.2：字幕支持。PPnix 插件此前已返回字幕（/info/subtitle/<id>/<ep>/<code>.srt，实测简体 SRT 200、约 130 KB、无 CORS 头），但 App 完全忽略 subtitles 字段。现经桥接下载、SRT 转 WebVTT 后以 <track> 挂到播放器，默认简体中文，线路按钮旁有「无字幕/简体中文/繁體中文/English」切换；解析器线路继承原字幕；切集/切线路清理 track 与 blob URL。新增 src/subtitles.js 与单元测试，64 项测试通过，主脚本 308,221 字节。iOS Safari 真机字幕显示待确认。
+- subscribe/：新增自有订阅（源自 WEP-56/HGhub-Plugin，删创享影视与快看影院），PPnix 插件 0.2.2 只走中文站 /cn/。
 
 - 0.9.1：真机确认 pps-media 已接管 media 请求。修复拖动进度条后数秒才跳画面：分片加载器此前 448 KB 逐块串行下载整段才交给播放器，seek 要等目标分片全下完。直连网关块提到 1 MB、首块探明大小后其余块 3 路并行、记住最快网关后续分片与 seek 直接从它开始、abort 时中断全部在途块；hls.js 开 startFragPrefetch、backBufferLength 30。真实 PPnix 分片经新加载器取回 921,216 字节，abort 后无回调。61 项测试通过。
 
