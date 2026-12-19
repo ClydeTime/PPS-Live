@@ -885,7 +885,7 @@ async function pluginPage(generation){
   const trust=el('input',undefined,{type:'checkbox',id:'trust'}),trustLabel=el('label','我已审查或信任该插件代码');trustLabel.prepend(trust);panel.append(trustLabel);
   const trusted=()=>{if(!trust.checked)throw Error('请先确认信任插件代码');};
   const file=el('input',undefined,{type:'file',accept:'.js,text/javascript',ariaLabel:'选择 HPP 插件'});file.onchange=()=>run(async()=>{trusted();const f=file.files[0];if(f){closeSheet();await install(await f.text());}});panel.append(file);
-  const url=el('input',undefined,{type:'url',placeholder:'HTTPS 插件或 manifest.json 订阅地址',ariaLabel:'插件或订阅地址'}),row=el('div',undefined,{className:'row'});
+  const url=el('input',undefined,{type:'url',placeholder:'插件或订阅链接',ariaLabel:'插件或订阅地址'}),row=el('div',undefined,{className:'row'});
   row.append(url,button('从网址导入',async()=>{trusted();closeSheet();await importURL(url.value);}));panel.append(row);
   const code=el('textarea',undefined,{placeholder:'粘贴单文件 HPP 插件代码',ariaLabel:'插件代码'});const installRow=el('div',undefined,{className:'row install-row'});
   installRow.append(button('安装粘贴代码',async()=>{trusted();closeSheet();await install(code.value);}),button('安装公开测试片源',async()=>{closeSheet();await install(await(await fetch('/demo.js?v='+BUILD)).text());},true));
