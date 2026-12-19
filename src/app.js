@@ -69,8 +69,12 @@ const videoProbe=document.createElement('video');
 const media={codecs:[['h264','video/mp4; codecs="avc1.42E01E"'],['hevc','video/mp4; codecs="hvc1.1.6.L93.B0"']].filter(([,mime])=>videoProbe.canPlayType(mime)).map(([c])=>c),formats:['progressive',...(videoProbe.canPlayType('application/vnd.apple.mpegurl')?['hls']:[])]};
 async function load(entry,{inspect=false}={}){
   if(!inspect)assertConsent(entry);
+  // Reuse a live worker for the same plugin code: rebuilding re-parses the
+  // worker bundle and re-runs endpoint discovery through the proxy.
+  const existing=!inspect&&entry.meta?.id&&workers.get(entry.meta.id);
+  if(existing&&!existing.dead&&existing.code===entry.code){workers.delete(entry.meta.id);workers.set(entry.meta.id,existing);return existing;}
   const worker=new Worker('/worker.js?v='+BUILD,{type:'module'}),pending=new Map();let id=0,dead=false;
-  const handle={entry,methods:[],stop(){dead=true;worker.terminate();for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('插件已停止；重新选择来源以加载'));}pending.clear();},call(op,extra={}){
+  const handle={entry,code:entry.code,dead:false,methods:[],stop(){dead=true;handle.dead=true;worker.terminate();for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('插件已停止；重新选择来源以加载'));}pending.clear();},call(op,extra={}){
     if(dead)return Promise.reject(Error('插件已停止；重新选择来源以加载'));
     return new Promise((resolve,reject)=>{const callId=++id;const timer=setTimeout(()=>{handle.stop();tell('插件执行超时，已终止；请重新选择来源',true);},20000);pending.set(callId,{resolve,reject,timer});worker.postMessage({id:callId,op,...extra});});
   }};
@@ -92,7 +96,10 @@ async function load(entry,{inspect=false}={}){
     }catch(e){worker.postMessage({rpc:m.rpc,error:e.message});}return;}
     const p=pending.get(m.id);if(!p)return;clearTimeout(p.timer);pending.delete(m.id);m.error?p.reject(Error(m.error)):p.resolve(m.value);
   };
-  try{const result=await handle.call('init',{code:entry.code,settings:entry.settings||{},media,inspect,endpointId:entry.endpointId});entry.meta=result.meta;handle.methods=result.methods;entry.endpoints=result.endpoints;entry.endpointId=result.endpointId;if(inspect){handle.stop();return handle;}workers.get(entry.meta.id)?.stop();workers.set(entry.meta.id,handle);return handle;}catch(e){handle.stop();throw e;}
+  try{const result=await handle.call('init',{code:entry.code,settings:entry.settings||{},media,inspect,endpointId:entry.endpointId});entry.meta=result.meta;handle.methods=result.methods;entry.endpoints=result.endpoints;entry.endpointId=result.endpointId;if(inspect){handle.stop();return handle;}workers.get(entry.meta.id)?.stop();workers.set(entry.meta.id,handle);
+    // Keep at most 3 plugin workers alive; evict oldest non-active.
+    for(const [wid,w] of workers){if(workers.size<=3)break;if(w!==active&&w!==handle){w.stop();workers.delete(wid);}}
+    return handle;}catch(e){handle.stop();throw e;}
 }
 function invoke(method,params={}){if(!active)throw Error('请先选择内容源');assertConsent(active.entry);return active.call('call',{method,params});}
 const sheet=$('#sheet'),sheetBody=$('#sheet-body'),toast=$('#toast');
@@ -746,7 +753,7 @@ function themeControl(){
 function matureControl(){
   const row=el('div',undefined,{className:'consent-row'}),copy=el('strong','成人控制');
   const apply=async enabled=>{
-    adultEnabled=enabled;write('adultEnabled',enabled);++sourceTurn;++sequence;covers.reset();
+    adultEnabled=enabled;write('adultEnabled',enabled);++sourceTurn;++sequence;covers.reset();if(!enabled)covers.clearPersisted();
     for(const entry of installed.filter(e=>e.meta.mature===true)){
       workers.get(entry.meta.id)?.stop();workers.delete(entry.meta.id);
       if(active?.entry===entry){active=null;localStorage.removeItem('hg.active');}

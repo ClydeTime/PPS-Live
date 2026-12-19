@@ -6,6 +6,29 @@ import {imageRequest,fetchImage} from './image-resources.js';
 // and run a few bridged loads in parallel instead of two at a time.
 const MAX_CACHED=60,MAX_CACHED_BYTES=12*1024*1024,CONCURRENCY=4;
 
+// Bridged covers also persist in Cache Storage so reopening the page does
+// not re-download and re-decrypt every cover through the proxy. Entries
+// are keyed by a hash of the request; adult-control-off clears the store.
+const PERSIST_CACHE='pps-covers-v1';
+const persistKey=key=>{let h1=0x811c9dc5,h2=0x01000193;for(let i=0;i<key.length;i++){h1=Math.imul(h1^key.charCodeAt(i),0x01000193);h2=Math.imul(h2+key.charCodeAt(i),0x85ebca6b);}return 'https://pps.com/__cover__/'+(h1>>>0).toString(16)+'-'+(h2>>>0).toString(16);};
+async function persistRead(key){
+  try{
+    if(typeof caches==='undefined')return null;
+    const cache=await caches.open(PERSIST_CACHE),hit=await cache.match(persistKey(key));
+    if(!hit)return null;
+    const blob=await hit.blob();
+    return {url:URL.createObjectURL(blob),bytes:blob.size};
+  }catch{return null;}
+}
+async function persistWrite(key,bytes,type){
+  try{
+    if(typeof caches==='undefined')return;
+    const cache=await caches.open(PERSIST_CACHE);
+    await cache.put(persistKey(key),new Response(new Blob([bytes],{type}),{headers:{'Content-Type':type}}));
+    const keys=await cache.keys();
+    for(const stale of keys.slice(0,Math.max(0,keys.length-240)))await cache.delete(stale);
+  }catch{}
+}
 export function createCoverLoader(fetchResource){
   let epoch=0,running=0,queue=[];
   const cache=new Map(),pending=new Map(),states=new WeakMap();
@@ -34,6 +57,7 @@ export function createCoverLoader(fetchResource){
   return {
     // Cancel queued work for the view being left; decoded covers stay cached.
     reset(){epoch++;queue=[];observer.disconnect();},
+    clearPersisted(){try{if(typeof caches!=='undefined')caches.delete(PERSIST_CACHE);}catch{}},
     // Re-arm covers in a kept-alive subtree (search results) after a reset.
     revive(root){
       root.querySelectorAll('.cover').forEach(node=>{
@@ -65,11 +89,15 @@ export function createCoverLoader(fetchResource){
           try{
             let flight=pending.get(key);
             if(!flight){
-              flight=fetchImage(request,fetchResource).then(result=>{
+              flight=(async()=>{
+                const persisted=await persistRead(key);
+                if(persisted){remember(key,persisted.url,persisted.bytes);return persisted.url;}
+                const result=await fetchImage(request,fetchResource);
                 const url=URL.createObjectURL(new Blob([result.bytes],{type:result.type}));
                 remember(key,url,result.bytes.length);
+                persistWrite(key,result.bytes,result.type);
                 return url;
-              }).finally(()=>pending.delete(key));
+              })().finally(()=>pending.delete(key));
               pending.set(key,flight);
             }
             const url=await flight;

@@ -9,7 +9,8 @@
 DOMAIN,pps.com,DIRECT
 
 [Script]
-http-request ^https://pps\.com(?::443)?/ script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps.min.js, requires-body=true, binary-body-mode=true, timeout=25, tag=PPS Live
+http-request ^https://pps\.com(?::443)?/(?!media/) script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps.min.js, requires-body=true, binary-body-mode=true, timeout=25, tag=PPS Live
+http-request ^https://pps\.com(?::443)?/media/ script-path=https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps-media.min.js, binary-body-mode=true, timeout=25, tag=PPS Media
 
 [Mitm]
 hostname = pps.com

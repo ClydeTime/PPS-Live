@@ -7,4 +7,5 @@
 # Quantumult X: keep this hostname under the app's Fake IP handling.
 # Add host, pps.com, direct before the final rule in [filter_local].
 hostname = pps.com
-^https://pps\.com(?::443)?/ url script-analyze-echo-response https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps.min.js
+^https://pps\.com(?::443)?/(?!media/) url script-analyze-echo-response https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps.min.js
+^https://pps\.com(?::443)?/media/ url script-analyze-echo-response https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/pps-media.min.js

@@ -141,7 +141,10 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
       if(type==='playlist'){
         if(typeof response.body!=='string')throw Error('播放列表不是文本');
         const body=rewritePlaylist(response.body,url,record.id,checkURL);
-        return reply(200,req.method==='HEAD'?'':body,'application/vnd.apple.mpegurl');
+        // VOD playlists are immutable within a session; live ones (no
+        // ENDLIST) must never be cached or playback stalls on refresh.
+        const cache=/#EXT-X-ENDLIST/.test(body)?'private, max-age=600':'no-store';
+        return reply(200,req.method==='HEAD'?'':body,'application/vnd.apple.mpegurl',cache);
       }
       let bytes=byteView(response.body);
       if(bytes.length>8388608)throw Error('单个缓冲媒体资源超过 8 MiB');
@@ -167,7 +170,11 @@ export function createMediaBridge({store,send,reply,checkURL,byteView,nativeForw
         bytes=bytes.slice(start,end+1);outStatus=206;
       }
       const upstreamType=response.headers['content-type']||'application/octet-stream';
-      const out=reply(outStatus,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType);
+      // Keys are stable for the session; segment chunks are immutable
+      // bytes, so seek-back and hls.js retries hit the browser cache
+      // instead of waking the proxy script again.
+      const cache=type==='key'?'private, max-age=3600':type==='segment'?'private, max-age=600':'no-store';
+      const out=reply(outStatus,'',type==='segment'&&record.format==='hls'&&/octet-stream/i.test(upstreamType)?'video/mp2t':upstreamType,cache);
       if(contentRange)out.headers['content-range']=contentRange;
       if(response.headers['accept-ranges'])out.headers['accept-ranges']=response.headers['accept-ranges'];
       if(req.method==='HEAD'&&/^\d+$/.test(response.headers['content-length']||''))out.headers['content-length']=response.headers['content-length'];
