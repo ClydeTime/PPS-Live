@@ -484,7 +484,14 @@ async function detail(id,source=active,resume=null){
   }),favoriteButton({...data,id},source.entry.meta.id,true));
   const choices=el('div',undefined,{className:'playback-choices'}),video=el('video',undefined,{controls:true,playsInline:true,preload:'metadata'});
   const playerWrap=el('div',undefined,{className:'player-wrap'}),danmakuLayer=el('div',undefined,{className:'danmaku-layer',ariaHidden:'true'});
-  playerWrap.append(video,danmakuLayer);playerWrap.hidden=true;
+  const exitPseudo=button('退出全屏',()=>setPseudo(false));
+  exitPseudo.className='pseudo-exit';exitPseudo.hidden=true;
+  const setPseudo=on=>{
+    playerWrap.classList.toggle('pseudo-full',on);
+    exitPseudo.hidden=!on;
+    document.body.classList.toggle('pseudo-lock',on);
+  };
+  playerWrap.append(video,danmakuLayer,exitPseudo);playerWrap.hidden=true;
   const danmaku=createDanmaku(danmakuLayer,video);
   video.addEventListener('pause',()=>danmaku.syncPause());
   video.addEventListener('play',()=>danmaku.syncPause());
@@ -517,7 +524,7 @@ async function detail(id,source=active,resume=null){
   const release=()=>{if(sessionId){api('playback',{action:'release',id:sessionId}).catch(()=>{});sessionId=null;}};
   let subtitleUrls=[];
   const clearSubtitles=()=>{for(const url of subtitleUrls)URL.revokeObjectURL(url);subtitleUrls=[];video.querySelectorAll('track').forEach(t=>t.remove());};
-  const detach=()=>{if(hls){hls.destroy();hls=null;}danmaku.stop();clearSubtitles();video.pause();video.removeAttribute('src');video.load();};
+  const detach=()=>{if(hls){hls.destroy();hls=null;}setPseudo(false);danmaku.stop();clearSubtitles();video.pause();video.removeAttribute('src');video.load();};
   stopPlayback=()=>{++playbackSeq;detach();release();};
   video.onerror=async()=>{if(!video.getAttribute('src')||generation!==sequence)return;const id=sessionId;let text=videoError(video.error);if(id){try{const status=await api('playback',{action:'status',id});if(status.errorDetail)text=status.errorDetail.message;}catch{}}if(generation===sequence&&id===sessionId)tell(text+'；可重新选择分集或切换线路。',true);};
   for(const list of data.playlists||[]){content.append(el('h3',list.label||'播放列表'));const episodes=el('div',undefined,{className:'episodes'});content.append(episodes);
@@ -585,7 +592,9 @@ async function detail(id,source=active,resume=null){
               toggle.textContent=on?'弹幕开':'弹幕关';write('danmakuOn',on);danmaku.setEnabled(on);
             });
             toggle.className='quality-option danmaku-toggle';
-            subRow.append(toggle);
+            const pseudo=button('弹幕全屏',()=>setPseudo(true));
+            pseudo.className='quality-option';
+            subRow.append(toggle,pseudo);
           }
           choices.append(subRow);
         }
