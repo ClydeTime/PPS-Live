@@ -9,16 +9,25 @@ const subtitleInfo = {
 };
 
 export const meta = {
-  id: "local.ppnix", name: "PPnix", version: "0.2.0", protocol: 1,
+  id: "local.ppnix", name: "PPnix", version: "0.2.1", protocol: 1,
   homepage: "https://www.ppnix.com/cn/", linkDomains: ["www.ppnix.com"],
   requires: [{ type: "api", name: "html.parse" }],
 };
 
 export default function (hg) {
   async function document(path, ctx) {
-    const res = await hg.http.fetch({ url: new URL(path, origin).href, signal: ctx.signal });
-    if (!res.ok) throw new hg.PluginError(res.status === 404 ? "NOT_FOUND" : "UPSTREAM_ERROR", `PPnix HTTP ${res.status}`);
-    return hg.html.parse(res.data);
+    // Chinese site first; some exits time out on /cn/ while the bare
+    // origin answers, so fall back to it instead of failing the page.
+    const paths = path.startsWith("/cn/") ? [path, path.slice(3) || "/"] : [path];
+    let lastError;
+    for (const candidate of paths) {
+      try {
+        const res = await hg.http.fetch({ url: new URL(candidate, origin).href, signal: ctx.signal });
+        if (!res.ok) throw new hg.PluginError(res.status === 404 ? "NOT_FOUND" : "UPSTREAM_ERROR", `PPnix HTTP ${res.status}`);
+        return hg.html.parse(res.data);
+      } catch (error) { lastError = error; }
+    }
+    throw lastError;
   }
 
   function type(path) { return path.startsWith("/tv/") ? "series" : "movie"; }

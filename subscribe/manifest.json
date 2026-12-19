@@ -19,7 +19,7 @@
     {
       "id": "local.ppnix",
       "name": "PPnix",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "url": "ppnix.js",
       "description": "默认中文站（ppnix.com/cn），支持电影和剧集分类、搜索、详情与播放。"
     },
