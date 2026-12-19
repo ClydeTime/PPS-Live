@@ -1,6 +1,6 @@
 {
-  "version": "0.10.3",
-  "build": "e7e746abe713",
+  "version": "0.10.4",
+  "build": "b2d89a6844d9",
   "host": "pps.com",
   "remoteScripts": true,
   "scriptBytes": 315678,

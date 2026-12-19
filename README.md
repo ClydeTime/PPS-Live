@@ -12,13 +12,13 @@
 | --- | --- | --- |
 | Surge | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.sgmodule) | 模块 → 从 URL 添加 |
 | Loon | [插件](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.plugin) | 插件 → 从 URL 添加 |
-| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.snippet) | 重写 → 添加远程资源 |
+| Quantumult X | [重写资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.snippet) + [分流资源](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.list) | 重写 → 添加远程资源；分流 → 添加远程资源 |
 | Stash | [覆写](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.stoverride) | 覆写 → 通过 URL 导入，应用到当前配置 |
 | Egern | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.egern.yaml) | 工具 → 模块 → 添加 |
 | Shadowrocket | [模块](https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/dist/PPS.shadowrocket.sgmodule) | 当前配置 → 模块 → 从 URL 添加 |
 
 1. 开启所用代理软件的脚本或重写功能，以及 HTTPS 解密（MITM）。安装该软件生成的 CA 证书，并在 iOS「设置 → 通用 → 关于本机 → 证书信任设置」中信任。
-2. Quantumult X 用户还需在 `[filter_local]` 的兜底规则前添加 `host, pps.com, direct`，并保留入口域名的 Fake IP 处理。
+2. Quantumult X 的重写资源不能携带分流规则，需另行添加上表中的分流资源（`host, pps.com, direct`），并保留入口域名的 Fake IP 处理。
 3. 连接代理后，在 Safari 或 Chrome 打开 `https://pps.com`。进入「插件 → 添加订阅 / 插件」，输入订阅地址（本项目维护的订阅：`https://raw.githubusercontent.com/ClydeTime/PPS-Live/main/subscribe/manifest.json`，见 [subscribe/](subscribe/README.md)），勾选并安装信任的内容源。
 
 ## 使用
