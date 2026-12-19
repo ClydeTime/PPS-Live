@@ -24,6 +24,7 @@ import {needsConsent as needs,canBrowse as browse,assertConsent as consent} from
 import {preparePlayback,streamIssue,videoError,matchingResolvers,resolverHeaders,externalURL} from './playback.js';
 import {httpsURL,parseManifest,compareVersions,checkIdentity,importBatch} from './subscriptions.js';
 import {srtToVtt,isVtt,defaultSubtitleIndex} from './subtitles.js';
+import {parseDanmaku,createDanmaku} from './danmaku.js';
 const TOKEN=__HG_TOKEN__,BUILD=__HG_BUILD__;
 const $=s=>document.querySelector(s),content=$('#content'),message=$('#message');
 const read=(key,fallback)=>JSON.parse(localStorage.getItem('hg.'+key)||JSON.stringify(fallback));
@@ -482,7 +483,11 @@ async function detail(id,source=active,resume=null){
     else show(returnView,{restore:true});
   }),favoriteButton({...data,id},source.entry.meta.id,true));
   const choices=el('div',undefined,{className:'playback-choices'}),video=el('video',undefined,{controls:true,playsInline:true,preload:'metadata'});
-  video.hidden=true;
+  const playerWrap=el('div',undefined,{className:'player-wrap'}),danmakuLayer=el('div',undefined,{className:'danmaku-layer',ariaHidden:'true'});
+  playerWrap.append(video,danmakuLayer);playerWrap.hidden=true;
+  const danmaku=createDanmaku(danmakuLayer,video);
+  video.addEventListener('pause',()=>danmaku.syncPause());
+  video.addEventListener('play',()=>danmaku.syncPause());
   const hero=el('div',undefined,{className:'detail-hero'});
   if(data.backdrop||data.cover)hero.append(cover({...data,id},source.entry.meta.id));
   const heroCopy=el('div',undefined,{className:'detail-hero-copy'});
@@ -490,7 +495,7 @@ async function detail(id,source=active,resume=null){
   const heroMeta=[data.year,data.rating?String(data.rating):'',data.badge||data.remark].filter(Boolean).join(' · ');
   if(heroMeta)heroCopy.append(el('small',heroMeta));
   hero.append(heroCopy);
-  content.replaceChildren(bar,hero,video);
+  content.replaceChildren(bar,hero,playerWrap);
   if(data.description){
     const description=el('div',undefined,{className:'description'});
     const text=el('p',data.description,{id:'film-description',className:'muted description-clamped'});
@@ -512,7 +517,7 @@ async function detail(id,source=active,resume=null){
   const release=()=>{if(sessionId){api('playback',{action:'release',id:sessionId}).catch(()=>{});sessionId=null;}};
   let subtitleUrls=[];
   const clearSubtitles=()=>{for(const url of subtitleUrls)URL.revokeObjectURL(url);subtitleUrls=[];video.querySelectorAll('track').forEach(t=>t.remove());};
-  const detach=()=>{if(hls){hls.destroy();hls=null;}clearSubtitles();video.pause();video.removeAttribute('src');video.load();};
+  const detach=()=>{if(hls){hls.destroy();hls=null;}danmaku.stop();clearSubtitles();video.pause();video.removeAttribute('src');video.load();};
   stopPlayback=()=>{++playbackSeq;detach();release();};
   video.onerror=async()=>{if(!video.getAttribute('src')||generation!==sequence)return;const id=sessionId;let text=videoError(video.error);if(id){try{const status=await api('playback',{action:'status',id});if(status.errorDetail)text=status.errorDetail.message;}catch{}}if(generation===sequence&&id===sessionId)tell(text+'；可重新选择分集或切换线路。',true);};
   for(const list of data.playlists||[]){content.append(el('h3',list.label||'播放列表'));const episodes=el('div',undefined,{className:'episodes'});content.append(episodes);
@@ -527,13 +532,14 @@ async function detail(id,source=active,resume=null){
       document.querySelectorAll('.episodes button.playing').forEach(other=>{other.classList.remove('playing');other.removeAttribute('aria-current');});
       b.classList.add('playing');b.setAttribute('aria-current','true');
       video.onended=null;video.onplaying=null;video.ontimeupdate=null;video.onpause=null;
-      const turn=++playbackSeq;release();video.hidden=true;detach();choices.replaceChildren();actions.replaceChildren();tell('正在解析播放地址…');
+      const turn=++playbackSeq;release();playerWrap.hidden=true;detach();choices.replaceChildren();actions.replaceChildren();tell('正在解析播放地址…');
       const resolved=await source.call('call',{method:'media.resolvePlayback',params:{mediaId:id,episodeId:ep.id,playlistId:list.id,reason:'play',codecs:media.codecs}});
       if(generation!==sequence||turn!==playbackSeq)return;
       const progressKey='progress.'+source.entry.meta.id+'.'+id+'.'+ep.id;
       let qualityTurn=0;
-      const present=async(info,provider,isResolver=false,inheritedSubtitles)=>{
-        const subtitles=(info.subtitles?.length?info.subtitles:inheritedSubtitles)||[];
+      const present=async(info,provider,isResolver=false,inherited)=>{
+        const subtitles=(info.subtitles?.length?info.subtitles:inherited?.subtitles)||[];
+        const danmakuUrl=info.danmaku?.url||inherited?.danmakuUrl;
         if(generation!==sequence||turn!==playbackSeq)return;
         const candidates=(info.streams||[]).map(stream=>({stream,issue:isResolver&&stream.kind==='page'?'解析器不能继续返回网页':streamIssue(stream,provider.entry.meta.defaultHeaders,media.formats)}));
         const valid=candidates.filter(c=>!c.issue).map(c=>c.stream);
@@ -573,11 +579,19 @@ async function detail(id,source=active,resume=null){
           select.disabled=!subtitles.length;
           select.onchange=()=>{subtitleChoice=Number(select.value);applySubtitles();};
           subRow.append(el('span','字幕',{className:'subtitle-label'}),select);
+          if(danmakuUrl){
+            const toggle=button(read('danmakuOn',true)?'弹幕开':'弹幕关',()=>{
+              const on=toggle.textContent!=='弹幕开';
+              toggle.textContent=on?'弹幕开':'弹幕关';write('danmakuOn',on);danmaku.setEnabled(on);
+            });
+            toggle.className='quality-option danmaku-toggle';
+            subRow.append(toggle);
+          }
           choices.append(subRow);
         }
         const play=async(index=0)=>{
           optionButtons.forEach((option,i)=>option.setAttribute('aria-pressed',String(i===index)));
-          const quality=++qualityTurn,stream=valid[index];release();detach();video.hidden=true;hero.hidden=false;actions.replaceChildren();tell('');
+          const quality=++qualityTurn,stream=valid[index];release();detach();playerWrap.hidden=true;hero.hidden=false;actions.replaceChildren();tell('');
           if(stream.kind==='page'||stream.kind==='external'){
             const url=externalURL(stream.url),link=el('a','打开来源网页',{href:url,target:'_blank',rel:'noopener noreferrer',className:'primary'});actions.append(link);
             if(stream.kind==='external'){actions.prepend(el('p','此线路需在来源网站或外部应用中播放。'));return;}
@@ -586,13 +600,13 @@ async function detail(id,source=active,resume=null){
             for(const entry of resolvers)actions.append(button('使用 '+entry.meta.name,async()=>{
               const resolver=await load(entry);if(generation!==sequence||turn!==playbackSeq||quality!==qualityTurn)return;
               const result=await resolver.call('call',{method:'resolver.resolve',params:{url,headers:resolverHeaders(provider.entry.meta.defaultHeaders,stream.headers),reason:'play',codecs:media.codecs}});
-              if(generation===sequence&&turn===playbackSeq&&quality===qualityTurn)await present(result,resolver,true,subtitles);
+              if(generation===sequence&&turn===playbackSeq&&quality===qualityTurn)await present(result,resolver,true,{subtitles,danmakuUrl});
             }));return;
           }
           tell('正在准备播放…');const prepared=await preparePlayback(stream,provider.entry,data=>api('playback',data));
           if(quality!==qualityTurn||generation!==sequence||turn!==playbackSeq){if(prepared.id)api('playback',{action:'release',id:prepared.id}).catch(()=>{});return;}
-          if(prepared.kind){await present({streams:[prepared]},provider,isResolver,subtitles);return;}
-          sessionId=prepared.id;hero.hidden=true;video.hidden=false;
+          if(prepared.kind){await present({streams:[prepared]},provider,isResolver,{subtitles,danmakuUrl});return;}
+          sessionId=prepared.id;hero.hidden=true;playerWrap.hidden=false;
           // Safari's native HLS rejects segments served as
           // application/octet-stream (PPnix IPFS gateways) and never
           // retries flaky gateways; hls.js over MSE does both, like the
@@ -710,6 +724,11 @@ async function detail(id,source=active,resume=null){
           video.onplaying=record;
           video.onended=()=>{write(progressKey,0);run(advance);};
           video.onloadedmetadata=()=>{const t=read(progressKey,0);if(t>0&&t<video.duration-5)video.currentTime=t;};tell('');applySubtitles();
+          if(danmakuUrl){danmaku.setEnabled(read('danmakuOn',true));
+            downloadText(danmakuUrl,2097152).then(({text})=>{
+              if(generation!==sequence||turn!==playbackSeq)return;
+              danmaku.load(parseDanmaku(text));danmaku.start();
+            }).catch(()=>{});}
           try{await video.play();}catch(e){if(e.name==='NotAllowedError')tell('地址已就绪，点击播放器开始播放');else if(e.name!=='AbortError'&&!video.error)tell(e.message,true);}
         };
         let lastProgressWrite=0;

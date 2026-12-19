@@ -130,7 +130,11 @@ body[data-view=search]{overflow-anchor:none}
 .detail-hero:has(.cover) .detail-hero-copy h2{text-shadow:0 1px 8px #0008}
 .detail-hero-copy small{font-size:13px}
 .detail-hero:has(.cover) .detail-hero-copy small{color:#ffffffd9}
-video{display:block;width:100%;aspect-ratio:16/9;max-height:65vh;background:#000;border-radius:14px;margin-top:14px}
+.player-wrap{position:relative;margin-top:14px}
+video{display:block;width:100%;aspect-ratio:16/9;max-height:65vh;background:#000;border-radius:14px}
+.danmaku-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:14px}
+.danmaku-item{position:absolute;left:0;white-space:nowrap;font-size:15px;font-weight:600;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #0009;will-change:transform}
+.danmaku-toggle{margin-left:auto}
 .description{position:relative;margin-top:16px}
 .description p{padding-right:44px}
 .description-clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}

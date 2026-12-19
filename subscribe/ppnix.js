@@ -9,7 +9,7 @@ const subtitleInfo = {
 };
 
 export const meta = {
-  id: "local.ppnix", name: "PPnix", version: "0.2.2", protocol: 1,
+  id: "local.ppnix", name: "PPnix", version: "0.2.3", protocol: 1,
   homepage: "https://www.ppnix.com/cn/", linkDomains: ["www.ppnix.com"],
   requires: [{ type: "api", name: "html.parse" }],
 };
@@ -92,6 +92,7 @@ export default function (hg) {
         if (!item.playlists[0].episodes.some(e => e.id === episodeId)) throw new hg.PluginError("NOT_FOUND", "分集已不存在");
         return {
           streams: [{ format: "hls", url: `${origin}/info/m3u8/${videoId}/${episodeId}.m3u8` }],
+          danmaku: { url: `${origin}/info/danmuku/?id=${videoId}&Episodes=${episodeId === "1080P" ? 0 : episodeId}` },
           subtitles: languages.map(code => ({
             ...subtitleInfo[code], format: "srt", url: `${origin}/info/subtitle/${videoId}/${episodeId}/${code}.srt`,
           })),
